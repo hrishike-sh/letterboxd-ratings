@@ -1,6 +1,6 @@
 {
   "name": "letterboxd-ratings",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "test": "npm run build && node --test"
   },
   "devDependencies": {
+    "@types/chrome": "^0.3.10",
     "esbuild": "^0.28.2",
     "jsdom": "^31.3.0",
     "typescript": "^7.1.2"

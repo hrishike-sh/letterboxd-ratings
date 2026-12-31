@@ -1,8 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "Letterboxd Ratings (Prototype)",
-  "version": "0.1.0",
-  "description": "Preview sample ratings on selected streaming titles.",
+  "name": "Letterboxd Ratings",
+  "version": "0.2.0",
+  "description": "Display public Letterboxd film ratings on streaming covers.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://letterboxd.com/*"],
+  "background": { "service_worker": "background.js" },
   "content_scripts": [{
     "matches": ["https://www.netflix.com/*"],
     "js": ["netflix.js"],

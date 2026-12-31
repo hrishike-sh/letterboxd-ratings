@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "types": []
+    "types": ["chrome"]
   },
   "include": ["src"]
 }

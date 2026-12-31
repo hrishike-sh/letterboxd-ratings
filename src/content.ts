@@ -13,13 +13,47 @@ function update(card: Element, score: number | undefined) {
     badge.setAttribute("aria-hidden", "true");
     card.append(badge);
   }
-  const label = score.toFixed(1);
+  const label = score.toFixed(2);
   if (badge.textContent !== label) badge.textContent = label;
 }
 
-export function observeCards(selector: string, ratingFor: (card: Element) => number | undefined) {
+export function observeCards(selector: string, identify: (card: Element) => { title: string; slug?: string } | undefined) {
   const pending = new Set<Element>();
   let scheduled = false;
+
+  const visible = new WeakSet<Element>();
+  const current = new WeakMap<Element, { key: string; score?: number }>();
+  const visibility = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        visible.add(entry.target);
+        refresh(entry.target);
+      } else visible.delete(entry.target);
+    }
+  });
+
+  function refresh(card: Element) {
+    const film = identify(card);
+    const key = JSON.stringify(film);
+    const prior = current.get(card);
+    if (prior && prior.key === key) {
+      update(card, prior.score);
+      return;
+    }
+    current.delete(card);
+    update(card, undefined);
+    if (!film || !visible.has(card)) return;
+
+    const request: { key: string; score?: number } = { key };
+    current.set(card, request);
+    chrome.runtime.sendMessage({ type: "rating", ...film }).then(score => {
+      if (current.get(card) !== request || !card.isConnected || JSON.stringify(identify(card)) !== key) return;
+      if (typeof score === "number") {
+        request.score = score;
+        update(card, score);
+      }
+    }).catch(() => current.delete(card));
+  }
 
   function queueCard(element: Element) {
     let card = element.closest(selector);
@@ -42,7 +76,8 @@ export function observeCards(selector: string, ratingFor: (card: Element) => num
     scheduled = false;
     for (const card of pending) {
       if (card.isConnected) {
-        update(card, ratingFor(card));
+        visibility.observe(card);
+        refresh(card);
       }
     }
     pending.clear();
@@ -61,7 +96,7 @@ export function observeCards(selector: string, ratingFor: (card: Element) => num
       scheduled = true;
       requestAnimationFrame(flush);
     }
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "alt", "aria-label"] });
 
   collect(document.body);
   flush();

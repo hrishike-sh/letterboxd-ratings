@@ -19,4 +19,4 @@
 }
 
 .lb-ratings-badge::before { content: "\2605"; color: #56e398; }
-.lb-ratings-badge::after { content: "DEMO"; font-size: 9px; color: #cbd5df; }
+.lb-ratings-badge::after { content: "LB"; font-size: 9px; color: #cbd5df; }
