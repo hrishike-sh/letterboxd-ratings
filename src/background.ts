@@ -12,16 +12,36 @@ async function lookup(title: string, slug: string) {
     { expires: number; score: number | null; title: string } | undefined;
   if (cached && cached.expires > Date.now() && cached.title === title) return cached.score;
   if (RATINGS_API) {
-    const response = await fetch(RATINGS_API + "/rating", {
-      method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, slug }), signal: AbortSignal.timeout(25000),
-    });
-    if (!response.ok) return "Ratings server busy or temporarily unavailable.";
-    const { score } = await response.json();
-    if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) return "Invalid rating response.";
-    await chrome.storage.local.set({ [key]: { title, score, expires: Date.now() + 3600000 } });
-    return score;
+    const queueKey = "queue:" + slug;
+    await chrome.storage.local.set({ [queueKey]: { title, slug } });
+    try {
+      if (pausedUntil > Date.now()) throw new Error();
+      const response = await fetch(RATINGS_API + "/rating", {
+        method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, slug }), signal: AbortSignal.timeout(25000),
+      });
+      if (response.status === 400) {
+        await chrome.storage.local.remove(queueKey);
+        return null;
+      }
+      if (!response.ok) throw new Error();
+      const { score } = await response.json();
+      if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) throw new Error();
+      await chrome.storage.local.set({
+        [key]: { title, score, expires: Date.now() + 3600000 },
+        lastRatingSync: Date.now(),
+      });
+      await chrome.storage.local.remove(queueKey);
+      return score;
+    } catch {
+      pausedUntil = Date.now() + 30000;
+      const legacy = (await chrome.storage.local.get("film:" + slug))["film:" + slug] as
+        { title: string; score: number | null } | undefined;
+      const prior = cached ?? legacy;
+      if (prior?.title === title && typeof prior.score === "number") return prior.score;
+      return "Cannot reach the shared ratings server. Lookup queued.";
+    }
   }
   if (Date.now() < pausedUntil) return "Letterboxd requests paused. Try again in 15 minutes.";
   const response = await fetch("https://letterboxd.com/film/" + slug + "/", {
@@ -46,6 +66,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply(null);
     return;
   }
+  enqueue(title, slug).then(reply);
+  return true;
+});
+
+function enqueue(title: string, slug: string) {
   const key = slug + ":" + title;
   let task = pending.get(key);
   if (!task) {
@@ -53,6 +78,40 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     pending.set(key, task);
     tail = task.then(() => { pending.delete(key); });
   }
-  task.then(reply);
-  return true;
-});
+  return task;
+}
+
+if (RATINGS_API) {
+  const sync = async () => {
+    const records = await chrome.storage.local.get(null);
+    let remaining = 10;
+    for (const [key, value] of Object.entries(records)) {
+      if (!key.startsWith("queue:") || !value || typeof value !== "object") continue;
+      const { title, slug } = value as { title: string; slug: string };
+      if (Date.now() < pausedUntil || remaining-- <= 0) break;
+      const result = await enqueue(title, slug);
+      if (typeof result === "string" || Date.now() < pausedUntil) break;
+      await chrome.storage.local.remove(key);
+    }
+  };
+  chrome.alarms.onAlarm.addListener(alarm => {
+    if (alarm.name === "ratings-sync") void sync();
+  });
+  chrome.runtime.onInstalled.addListener(async () => {
+    const records = await chrome.storage.local.get(null);
+    const queue: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(records)) {
+      if (!key.startsWith("film:") || !value || typeof value !== "object") continue;
+      const { title, score } = value as { title: string; score: number };
+      const slug = key.slice(5);
+      if (typeof score === "number" && !records[RATINGS_API + ":" + slug]) {
+        queue["queue:" + slug] = { title, slug };
+      }
+    }
+    await chrome.storage.local.set(queue);
+    await sync();
+  });
+  void chrome.alarms.get("ratings-sync").then(alarm => {
+    if (!alarm) void chrome.alarms.create("ratings-sync", { periodInMinutes: 1 });
+  });
+}

@@ -1,14 +1,15 @@
 {
   "name": "letterboxd-ratings",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "test": "npm run build && npm run build:shared && node --test",
+    "test": "npm run build && npm run build:standalone && node --test",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "test:mongo": "node --test integration/mongo.mjs",
-    "build:shared": "tsc --noEmit && node build.mjs --shared"
+    "build:shared": "tsc --noEmit && node build.mjs --shared",
+    "build:standalone": "tsc --noEmit && node build.mjs --standalone"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",

@@ -27,7 +27,7 @@ test("worker shares requests, omits credentials and caches scores", async () => 
     calls.push({url, options});
     return new Response(html);
   };
-  runInNewContext(readFileSync("dist/background.js", "utf8"), { chrome, fetch, AbortSignal });
+  runInNewContext(readFileSync("dist-standalone/background.js", "utf8"), { chrome, fetch, AbortSignal });
   const lookup = () => new Promise(resolve =>
     handler({type: "rating", title: "Okja"}, {id: "test"}, resolve));
   assert.deepEqual(await Promise.all([lookup(), lookup()]), [3.72, 3.72]);
@@ -37,26 +37,39 @@ test("worker shares requests, omits credentials and caches scores", async () => 
   assert.equal(calls[0].options.credentials, "omit");
 });
 
-test("shared build requests only the cache server and never falls back to film pages", async () => {
-  const manifest = JSON.parse(readFileSync("dist-cache/manifest.json", "utf8"));
+test("shared worker backfills film IDs, keeps offline entries and retries without uploading scores", async () => {
+  const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
   const calls = [];
-  let handler;
+  const cache = { "film:okja": { title: "okja", score: 3.1 } };
+  let handler, install, alarm, online = false, now = 100000;
   const chrome = {
-    runtime: { id: "test", onMessage: { addListener(fn) { handler = fn; } } },
-    storage: { local: { get: async () => ({}), set: async () => {} } },
+    runtime: { id: "test", onMessage: { addListener(fn) { handler = fn; } },
+      onInstalled: { addListener(fn) { install = fn; } } },
+    alarms: { get: async () => true, onAlarm: { addListener(fn) { alarm = fn; } } },
+    storage: { local: { get: async () => ({...cache}), set: async value => Object.assign(cache, value),
+      remove: async key => { delete cache[key]; } } },
   };
   const fetch = async (url, options) => {
-    calls.push({ url, options });
-    if (calls.length > 1) throw new Error("offline");
+    calls.push({ url, body: JSON.parse(options.body) });
+    if (!online) throw new Error("offline");
     return Response.json({ score: 3.72 });
   };
-  runInNewContext(readFileSync("dist-cache/background.js", "utf8"), { chrome, fetch, AbortSignal });
+  runInNewContext(readFileSync("dist/background.js", "utf8"), { chrome, fetch, AbortSignal, Date: { now: () => now } });
   const lookup = () => new Promise(resolve =>
     handler({ type: "rating", title: "Okja" }, { id: "test" }, resolve));
+  await install();
+  assert.equal(await lookup(), 3.1);
+  assert.ok(cache["queue:okja"]);
+  now += 60000;
+  online = true;
+  alarm({ name: "ratings-sync" });
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(await lookup(), 3.72);
-  assert.match(await lookup(), /shared ratings server/);
+  assert.equal(cache["queue:okja"], undefined);
   assert.equal(calls.length, 2);
-  assert.ok(calls.every(call => call.url === "http://127.0.0.1:43127/rating"));
-  assert.deepEqual(JSON.parse(calls[0].options.body), { title: "okja", slug: "okja" });
+  for (const call of calls) {
+    assert.equal(call.url, "http://127.0.0.1:43127/rating");
+    assert.deepEqual(call.body, { title: "okja", slug: "okja" });
+  }
 });

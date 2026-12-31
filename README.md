@@ -13,9 +13,9 @@ Run `npm test` to type-check, build and test the packaged scripts with simulated
 
 ## Shared cache
 
-The default build runs independently. For a server-backed build, set `MONGODB_URI` only in the server environment. The default database is `letterboxd_ratings`. Run `npm start` to listen on loopback port 43127. Keep the URI out of the extension and source control.
+The default build uses the shared cache. For a standalone build, use `npm run build:standalone` and load `dist-standalone`. For a server-backed build, set `MONGODB_URI` only in the server environment. The default database is `letterboxd_ratings`. Run `npm start` to listen on loopback port 43127. Keep the URI out of the extension and source control.
 
-Use `npm run build:shared` and load `dist-cache` instead of `dist`. By default this connects to the local service. Set `RATINGS_API` to the HTTPS origin at build time to target a deployed service. The shared build sends normalized title and slug to that origin and caches responses locally for one hour. It never retries directly against Letterboxd.
+The default build connects to the local service. For a private SSH deployment use `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:43127:127.0.0.1:43127 hrish-vps` with your own SSH host alias. Set `RATINGS_API` to the HTTPS origin at build time to target a deployed service. The shared build sends normalized title and slug to that origin and caches responses locally for one hour. It never retries directly against Letterboxd. On upgrade it queues previously cached film identifiers for server verification, excluding missed matches. Offline lookups are retried in batches of up to ten per minute while the browser is running. The popup reports the last successful API response and pending count.
 
 The server refreshes on demand after seven days for scores and one day for misses. It serves the last successful score during refresh and backs off on throttling. The HTTP service is unauthenticated. Keep it on loopback behind a restricted proxy with client limits and TLS. Origin validation is not authentication.
 

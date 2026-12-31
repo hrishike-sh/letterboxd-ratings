@@ -7,3 +7,4 @@ coverage/
 *.pem
 *.crx
 dist-cache/
+dist-standalone/
