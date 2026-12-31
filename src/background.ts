@@ -1,14 +1,28 @@
 import { normalize, parseRating } from "./ratings";
 
+declare const RATINGS_API: string;
+
 const pending = new Map<string, Promise<number | string | null>>();
 let tail = Promise.resolve();
 let pausedUntil = 0;
 
 async function lookup(title: string, slug: string) {
-  const key = "film:" + slug;
+  const key = (RATINGS_API || "film") + ":" + slug;
   const cached = (await chrome.storage.local.get(key))[key] as
     { expires: number; score: number | null; title: string } | undefined;
   if (cached && cached.expires > Date.now() && cached.title === title) return cached.score;
+  if (RATINGS_API) {
+    const response = await fetch(RATINGS_API + "/rating", {
+      method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, slug }), signal: AbortSignal.timeout(25000),
+    });
+    if (!response.ok) return "Ratings server busy or temporarily unavailable.";
+    const { score } = await response.json();
+    if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) return "Invalid rating response.";
+    await chrome.storage.local.set({ [key]: { title, score, expires: Date.now() + 3600000 } });
+    return score;
+  }
   if (Date.now() < pausedUntil) return "Letterboxd requests paused. Try again in 15 minutes.";
   const response = await fetch("https://letterboxd.com/film/" + slug + "/", {
     credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
@@ -35,7 +49,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const key = slug + ":" + title;
   let task = pending.get(key);
   if (!task) {
-    task = tail.then(() => lookup(title, slug)).catch(() => "Could not reach Letterboxd. Check site access and your connection.");
+    task = tail.then(() => lookup(title, slug)).catch(() => RATINGS_API ? "Cannot reach the shared ratings server." : "Could not reach Letterboxd. Check site access and your connection.");
     pending.set(key, task);
     tail = task.then(() => { pending.delete(key); });
   }

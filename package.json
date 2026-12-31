@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs",
-    "test": "npm run build && node --test",
+    "test": "npm run build && npm run build:shared && node --test",
     "start": "node --env-file-if-exists=.env server/index.mjs",
-    "test:mongo": "node --test integration/mongo.mjs"
+    "test:mongo": "node --test integration/mongo.mjs",
+    "build:shared": "tsc --noEmit && node build.mjs --shared"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
