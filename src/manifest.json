@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Letterboxd Ratings",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Display public Letterboxd film ratings on streaming covers.",
+  "action": { "default_popup": "popup.html" },
   "permissions": ["storage"],
   "host_permissions": ["https://letterboxd.com/*"],
   "background": { "service_worker": "background.js" },

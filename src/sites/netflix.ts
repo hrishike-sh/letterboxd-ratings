@@ -8,13 +8,22 @@ const known = new Map([
   ["80234304", { title: "The Queen's Gambit" }],
 ]);
 
-observeCards(".title-card, [data-uia='title-card'], a.slider-refocus", card => {
-  const link = card.matches("a") ? card : card.querySelector("a[href]");
+const selector = [
+  ".title-card", ".title-card-container", "[data-uia='title-card']", "a.slider-refocus",
+  "a[href*='/watch/']", "a[href*='/title/']", "a[href*='jbv=']", ".boxart-container",
+].join(", ");
+
+observeCards(selector, card => {
+  const link = card.matches("a") ? card : card.querySelector("a[href*='/watch/'], a[href*='/title/'], a[href*='jbv='], a.slider-refocus");
   const href = link?.getAttribute("href") ?? "";
-  const id = /^(?:https:\/\/www\.netflix\.com)?\/(?:[a-z]{2}(?:-[A-Za-z]{2})?\/)?(?:watch|title)\/(\d+)(?:[/?#]|$)/.exec(href)?.[1];
-  if (!id) return;
-  const title = link?.getAttribute("aria-label")?.trim() ||
+  const id = /(?:\/(?:watch|title)\/|[?&]jbv=)(\d+)(?:[/?&#]|$)/.exec(href)?.[1];
+  if (id && known.has(id)) return known.get(id);
+
+  const title = card.querySelector(".fallback-text, .title-card-title")?.textContent?.trim() ||
     card.querySelector("img[alt]")?.getAttribute("alt")?.trim() ||
-    card.querySelector(".fallback-text")?.textContent?.trim();
-  return known.get(id) ?? (title ? { title } : undefined);
+    (href && link?.getAttribute("aria-label")?.trim()) ||
+    (!card.matches("a") && card.getAttribute("aria-label")?.trim()) ||
+    card.querySelector(".boxart-container[aria-label]")?.getAttribute("aria-label")?.trim();
+  if (!title || title.length > 160 || /^(play|more info|details|add to my list)$/i.test(title)) return;
+  return { title };
 });

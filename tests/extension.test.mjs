@@ -29,7 +29,7 @@ test("initial, added and recycled cards keep at most one matching badge", async 
     constructor(callback) { this.callback = callback; }
     observe(target) { this.callback([{ target, isIntersecting: true }]); }
   };
-  window.chrome = { runtime: { sendMessage: async ({title}) =>
+  window.chrome = { runtime: { onMessage: { addListener() {} }, sendMessage: async ({title}) =>
     ({ "Marriage Story": 4.02, "Glass Onion": 3.38, Okja: 3.72, Arrival: 4.13 })[title] ?? null
   }};
   window.eval(read(script.js[0]));
@@ -52,4 +52,12 @@ test("initial, added and recycled cards keep at most one matching badge", async 
   document.querySelector("body > a").removeAttribute("href");
   await settle();
   assert.deepEqual(scores(), []);
+  document.body.insertAdjacentHTML("beforeend", `
+    <a href="/browse?jbv=80223779">Movie</a>
+    <div class="title-card-container"><div class="boxart-container">
+      <span class="fallback-text">Okja</span>
+    </div></div>
+    <div class="boxart-container"><img alt="Arrival"></div>`);
+  await settle();
+  assert.deepEqual(scores(), ["4.02", "3.72", "4.13"]);
 });

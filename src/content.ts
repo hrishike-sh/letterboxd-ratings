@@ -22,7 +22,21 @@ export function observeCards(selector: string, identify: (card: Element) => { ti
   let scheduled = false;
 
   const visible = new WeakSet<Element>();
-  const current = new WeakMap<Element, { key: string; score?: number }>();
+  type RequestState = { key: string; score?: number; loading: boolean; error?: string };
+  const current = new WeakMap<Element, RequestState>();
+  chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message?.type !== "diagnostics") return;
+    const cards = Array.from(document.querySelectorAll(selector)).filter(card =>
+      visible.has(card) && !card.parentElement?.closest(selector));
+    const states = cards.map(card => current.get(card)).filter(state => state !== undefined);
+    reply({
+      cards: cards.length,
+      identified: states.length,
+      badges: cards.filter(card => card.querySelector(".lb-ratings-badge")).length,
+      loading: states.filter(state => state.loading).length,
+      error: states.find(state => state.error)?.error,
+    });
+  });
   const visibility = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (entry.isIntersecting) {
@@ -44,15 +58,20 @@ export function observeCards(selector: string, identify: (card: Element) => { ti
     update(card, undefined);
     if (!film || !visible.has(card)) return;
 
-    const request: { key: string; score?: number } = { key };
+    const request: RequestState = { key, loading: true };
     current.set(card, request);
     chrome.runtime.sendMessage({ type: "rating", ...film }).then(score => {
+      request.loading = false;
+      if (typeof score === "string") request.error = score;
       if (current.get(card) !== request || !card.isConnected || JSON.stringify(identify(card)) !== key) return;
       if (typeof score === "number") {
         request.score = score;
         update(card, score);
       }
-    }).catch(() => current.delete(card));
+    }).catch(() => {
+      request.loading = false;
+      request.error = "Extension disconnected. Refresh Netflix.";
+    });
   }
 
   function queueCard(element: Element) {

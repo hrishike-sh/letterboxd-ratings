@@ -1,6 +1,6 @@
 import { normalize, parseRating } from "./ratings";
 
-const pending = new Map<string, Promise<number | null>>();
+const pending = new Map<string, Promise<number | string | null>>();
 let tail = Promise.resolve();
 let pausedUntil = 0;
 
@@ -9,15 +9,15 @@ async function lookup(title: string, slug: string) {
   const cached = (await chrome.storage.local.get(key))[key] as
     { expires: number; score: number | null; title: string } | undefined;
   if (cached && cached.expires > Date.now() && cached.title === title) return cached.score;
-  if (Date.now() < pausedUntil) return null;
+  if (Date.now() < pausedUntil) return "Letterboxd requests paused. Try again in 15 minutes.";
   const response = await fetch("https://letterboxd.com/film/" + slug + "/", {
     credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
   });
   if (response.status === 429 || response.status === 403) {
     pausedUntil = Date.now() + 15 * 60_000;
-    return null;
+    return "Letterboxd declined requests (HTTP " + response.status + "). Try again in 15 minutes.";
   }
-  if (!response.ok && response.status !== 404) return null;
+  if (!response.ok && response.status !== 404) return "Letterboxd returned HTTP " + response.status;
   const score = response.ok ? parseRating(await response.text(), title) : null;
   await chrome.storage.local.set({ [key]: { score, title, expires: Date.now() + 86400000 } });
   return score;
@@ -35,7 +35,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const key = slug + ":" + title;
   let task = pending.get(key);
   if (!task) {
-    task = tail.then(() => lookup(title, slug)).catch(() => null);
+    task = tail.then(() => lookup(title, slug)).catch(() => "Could not reach Letterboxd. Check site access and your connection.");
     pending.set(key, task);
     tail = task.then(() => { pending.delete(key); });
   }
