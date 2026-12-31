@@ -19,7 +19,8 @@ for (const name of ["manifest.json", "background.js", "netflix.js", "letterboxd.
   const data = await readFile(base + name);
   assert.ok(data.length, name);
   if (!name.endsWith(".png")) assert.doesNotMatch(data.toString(), /localhost|127\.0\.0\.1|mongodb(?:\+srv)?:\/\//i);
-  files[name] = data;
+  // A Windows checkout can use CRLF for copied CSS and HTML.
+  files[name] = name.endsWith(".png") ? data : Buffer.from(data.toString().replaceAll("\r\n", "\n"));
 }
 assert.ok(files["background.js"].includes(origin));
 for (const [size, path] of Object.entries(manifest.icons)) {
