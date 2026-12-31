@@ -1,0 +1,22 @@
+name: Incorrect movie match
+description: A Netflix title shows a score for the wrong movie.
+title: "[Match] "
+body:
+  - type: input
+    id: film
+    attributes:
+      label: Netflix movie title and year
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: Correct Letterboxd film URL
+      placeholder: https://letterboxd.com/film/okja/
+    validations:
+      required: true
+  - type: input
+    id: movie
+    attributes:
+      label: Netflix title ID and display language
+      description: Omit tracking parameters and profile details.
