@@ -103,3 +103,14 @@ test("hero, metadata and episode headings follow the parent title and ignore epi
   await settle();
   assert.equal(document.querySelector(".billboard-links .lb-ratings-badge").textContent, "4.13");
 });
+
+test("film page script extracts the public aggregate without account details", async t => {
+  const {window} = new JSDOM('<script type="application/ld+json">/* <![CDATA[ */' +
+    JSON.stringify({"@type":"Movie",name:"Okja",aggregateRating:{ratingValue:3.72,bestRating:5},user:"private"}) +
+    "/* ]]> */</script>", {runScripts:"outside-only"});
+  t.after(() => window.close());
+  const sent = [];
+  window.chrome = {runtime:{sendMessage: async message => sent.push({...message})}};
+  window.eval(read("letterboxd.js"));
+  assert.deepEqual(sent, [{type:"observedRating", title:"okja", score:3.72}]);
+});

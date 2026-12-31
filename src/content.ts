@@ -48,7 +48,6 @@ export function observeCards(
       visible.has(card) && !card.parentElement?.closest(selector));
     const states = cards.map(card => current.get(card)).filter(state => state !== undefined);
     reply({
-      titles: cards.map(identify).filter(Boolean),
       cards: cards.length,
       identified: states.length,
       badges: cards.filter(card => card.querySelector(".lb-ratings-badge")).length,

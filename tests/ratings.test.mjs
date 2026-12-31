@@ -41,7 +41,7 @@ test("shared worker backfills film IDs, keeps offline entries and retries withou
   const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
   assert.deepEqual(manifest.host_permissions, ["https://letterboxd.com/*", "http://127.0.0.1/*"]);
   const calls = [];
-  const cache = { "film:okja": { title: "okja", score: 3.1 } };
+  const cache = { "film:okja": { title: "okja", score: 3.1, expires: 200000 } };
   let handler, install, alarm, online = false, now = 100000;
   const chrome = {
     runtime: { id: "test", onMessage: { addListener(fn) { handler = fn; } },
@@ -96,7 +96,7 @@ test("one unavailable film stays queued without blocking other titles", async ()
   assert.ok(cache["queue:unavailable"].retryAt > Date.now());
 });
 
-test("only popup actions fetch a missing rating and submit the matching score", async () => {
+test("a missing rating is filled automatically from an open matching film page", async () => {
   const cache = {};
   let handler;
   const chrome = {
@@ -122,8 +122,12 @@ test("only popup actions fetch a missing rating and submit the matching score", 
     {id:"test", url:chrome.runtime.getURL("popup.html")}, resolve));
   assert.equal(await send("rating"), null);
   assert.equal(calls.length, 1);
-  assert.equal(handler({type:"contribute",title:"okja",slug:"okja"}, {id:"test",url:"https://www.netflix.com/"}), undefined);
-  assert.equal(await send("contribute"), "Saved 3.72 / 5");
+  const observed = { type: "observedRating", title: "okja", score: 3.72 };
+  assert.equal(handler(observed, {id:"test",url:"https://www.netflix.com/"}), undefined);
+  assert.equal(handler(observed, {id:"test",url:"https://letterboxd.com/film/other/"}), undefined);
+  const sender = {id:"test",url:"https://letterboxd.com/film/okja/"};
+  await new Promise(resolve => handler(observed, sender, resolve));
+  await new Promise(resolve => handler(observed, sender, resolve));
   assert.equal(await send("rating"), 3.72);
-  assert.deepEqual(calls, ["http://127.0.0.1:43127/rating", "https://letterboxd.com/film/okja/", "http://127.0.0.1:43127/contribute"]);
+  assert.deepEqual(calls, ["http://127.0.0.1:43127/rating", "http://127.0.0.1:43127/contribute"]);
 });

@@ -10,7 +10,8 @@ async function lookup(title: string, slug: string) {
   const key = (RATINGS_API || "film") + ":" + slug;
   const cached = (await chrome.storage.local.get(key))[key] as
     { expires: number; score: number | null; title: string } | undefined;
-  if (cached && cached.expires > Date.now() && cached.title === title) return cached.score;
+  if (cached && cached.expires > Date.now() && cached.title === title &&
+      !(RATINGS_API && (await chrome.storage.local.get("queue:" + slug))["queue:" + slug])) return cached.score;
   if (RATINGS_API) {
     const queueKey = "queue:" + slug;
     const queued = (await chrome.storage.local.get(queueKey))[queueKey] as { retryAt?: number } | undefined;
@@ -45,6 +46,14 @@ async function lookup(title: string, slug: string) {
       if (!response.ok) throw new Error();
       const { score, needsUpdate } = await response.json();
       if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) throw new Error();
+      if (score === null || needsUpdate) {
+        const stored = await chrome.storage.local.get(["observed:" + slug, "film:" + slug]);
+        const local = (stored["observed:" + slug] ?? stored["film:" + slug]) as
+          { title: string; score: number; expires: number } | undefined;
+        if (local?.title === title && local.expires > Date.now() && Number.isFinite(local.score)) {
+          return await contribute(title, slug, local.score);
+        }
+      }
       await chrome.storage.local.set({
         [key]: { title, score, needsUpdate, expires: Date.now() + 3600000 },
         lastRatingSync: Date.now(),
@@ -70,24 +79,8 @@ async function lookup(title: string, slug: string) {
   return score;
 }
 
-async function contribute(title: string, slug: string) {
+async function contribute(title: string, slug: string, score: number) {
   const key = RATINGS_API + ":" + slug;
-  const entry = (await chrome.storage.local.get(key))[key] as { title: string; needsUpdate?: boolean; score?: number } | undefined;
-  if (entry?.title !== title || !(entry.needsUpdate || entry.score === null)) return "No update needed.";
-  const until = (await chrome.storage.local.get("providerPause")).providerPause;
-  if (typeof until === "number" && until > Date.now()) return "Letterboxd lookups are paused.";
-  const response = await fetch("https://letterboxd.com/film/" + slug + "/", {
-    credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000),
-  });
-  if (response.status === 403 || response.status === 429) {
-    const retry = response.headers.get("retry-after") ?? "";
-    const next = /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry);
-    await chrome.storage.local.set({ providerPause: Math.max(Date.now() + 3600000, next || 0) });
-    return "Letterboxd declined the request. Lookups paused.";
-  }
-  if (!response.ok) return "No film page available.";
-  const score = parseRating(await response.text(), title);
-  if (score === null) return "No matching rating found.";
   const saved = await fetch(RATINGS_API + "/contribute", {
     method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title, slug, score }), signal: AbortSignal.timeout(10000),
@@ -100,14 +93,27 @@ async function contribute(title: string, slug: string) {
     lastRatingSync: Date.now(),
   });
   await chrome.storage.local.remove("queue:" + slug);
-  return "Saved " + result.score.toFixed(2) + " / 5";
+  return result.score;
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (RATINGS_API && message?.type === "contribute" && sender.url === chrome.runtime.getURL("popup.html")) {
-    const { title, slug } = message;
-    if (typeof title !== "string" || typeof slug !== "string" || !/^[a-z0-9-]{1,160}$/.test(slug)) return;
-    contribute(title, slug).then(reply, () => reply("Lookup failed. Try again later."));
+  if (RATINGS_API && sender.id === chrome.runtime.id && message?.type === "observedRating") {
+    const slug = /^https:\/\/letterboxd\.com\/film\/([a-z0-9-]{1,160})\/?(?:[?#].*)?$/.exec(sender.url ?? "")?.[1];
+    const { title, score } = message;
+    if (!slug || typeof title !== "string" || !Number.isFinite(score) || score < 0.5 || score > 5 ||
+        !(slug === title || (slug.startsWith(title + "-") && /^-\d{4}$/.test(slug.slice(title.length))))) return;
+    // Keep visits local. Only send a score for a matching Netflix lookup that needs one.
+    const save = async () => {
+      const key = RATINGS_API + ":" + slug;
+      const entry = (await chrome.storage.local.get(key))[key] as
+        { title: string; needsUpdate?: boolean; score?: number; expires: number } | undefined;
+      await chrome.storage.local.set({ ["observed:" + slug]: { title, score, expires: Date.now() + 86400000 } });
+      if (entry?.title === title && (entry.needsUpdate || entry.score === null)) {
+        await chrome.storage.local.set({ ["queue:" + slug]: { title, slug } });
+        return contribute(title, slug, score);
+      }
+    };
+    save().then(reply, () => reply(null));
     return true;
   }
   if (sender.id !== chrome.runtime.id || message?.type !== "rating" ||
@@ -136,6 +142,9 @@ function enqueue(title: string, slug: string) {
 if (RATINGS_API) {
   const sync = async () => {
     const records = await chrome.storage.local.get(null);
+    const expired = Object.entries(records).filter(([key, record]) =>
+      key.startsWith("observed:") && Number((record as { expires: number }).expires) <= Date.now());
+    if (expired.length) await chrome.storage.local.remove(expired.map(([key]) => key));
     let remaining = 10;
     for (const [key, value] of Object.entries(records)) {
       if (!key.startsWith("queue:") || !value || typeof value !== "object") continue;
@@ -159,7 +168,9 @@ if (RATINGS_API) {
       if (!key.startsWith("film:") || !value || typeof value !== "object") continue;
       const { title, score } = value as { title: string; score: number };
       const slug = key.slice(5);
-      if (typeof score === "number" && !records[RATINGS_API + ":" + slug]) {
+      const shared = records[RATINGS_API + ":" + slug] as { needsUpdate?: boolean; score?: number } | undefined;
+      if (typeof score === "number" && (!shared || shared.needsUpdate || shared.score === null) &&
+          "expires" in value && Number(value.expires) > Date.now()) {
         queue["queue:" + slug] = { title, slug };
       }
     }
