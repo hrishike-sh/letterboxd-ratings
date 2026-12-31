@@ -38,7 +38,7 @@ export function observeCards(
   selector: string,
   identify: (card: Element) => { title: string; slug?: string } | undefined,
   placement: (card: Element) => Placement,
-  context: { roots: string; surfaces: string },
+  context: { roots: string; surfaces: string; focused: (card: Element) => boolean },
 ) {
   function update(card: Element, score: number | undefined) {
     const mode = placement(card);
@@ -52,7 +52,7 @@ export function observeCards(
   let scheduled = false;
 
   const visible = new WeakSet<Element>();
-  type RequestState = { key: string; score?: number; loading: boolean; error?: string };
+  type RequestState = { key: string; focused: boolean; score?: number; loading: boolean; error?: string };
   const current = new WeakMap<Element, RequestState>();
   chrome.runtime.onMessage.addListener((message, _sender, reply) => {
     if (message?.type === "ping") { reply(true); return; }
@@ -80,8 +80,10 @@ export function observeCards(
   function refresh(card: Element) {
     const film = identify(card);
     const key = JSON.stringify(film);
+    const focused = context.focused(card);
     const prior = current.get(card);
-    if (prior && prior.key === key) {
+    if (prior && prior.key === key && !(focused && !prior.focused && prior.score === undefined)) {
+      prior.focused = focused;
       update(card, prior.score);
       return;
     }
@@ -89,9 +91,9 @@ export function observeCards(
     update(card, undefined);
     if (!film || !visible.has(card)) return;
 
-    const request: RequestState = { key, loading: true };
+    const request: RequestState = { key, focused, loading: true };
     current.set(card, request);
-    chrome.runtime.sendMessage({ type: "rating", ...film }).then(score => {
+    chrome.runtime.sendMessage({ type: "rating", ...film, focused }).then(score => {
       request.loading = false;
       if (typeof score === "string") request.error = score;
       if (current.get(card) !== request || !card.isConnected || JSON.stringify(identify(card)) !== key) return;
@@ -181,6 +183,15 @@ export function observeCards(
     }
   });
   observer.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["href", "alt", "aria-label"] });
+
+  // Netflix changes jbv with pushState, sometimes before mounting the dialog.
+  function routeChanged() {
+    for (const card of document.querySelectorAll(selector)) {
+      if (visible.has(card)) refresh(card);
+    }
+  }
+  window.navigation?.addEventListener("currententrychange", routeChanged);
+  window.addEventListener("popstate", routeChanged);
 
   collect(document.body);
   flush();

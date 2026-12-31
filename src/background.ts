@@ -3,8 +3,11 @@ import { normalize, parseRating } from "./ratings";
 
 declare const RATINGS_API: string;
 
-const pending = new Map<string, Promise<number | string | null | { retryIn: number; score: number | null }>>();
-let tail = Promise.resolve();
+type Result = Awaited<ReturnType<typeof lookup>>;
+type Job = { key: string; title: string; slug: string; visible: boolean; result: Promise<Result>; finish: (value: Result) => void };
+const pending = new Map<string, Job>();
+const waiting: Job[] = [];
+let running = false;
 let pausedUntil = 0;
 let nextClaim = 0;
 
@@ -175,19 +178,43 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply(null);
     return;
   }
-  enqueue(title, slug, true).then(reply);
+  enqueue(title, slug, true, message.focused === true).then(reply);
   return true;
 });
 
-function enqueue(title: string, slug: string, visible = false) {
+function enqueue(title: string, slug: string, visible = false, focused = false) {
   const key = slug + ":" + title + ":" + visible;
-  let task = pending.get(key);
-  if (!task) {
-    task = tail.then(() => lookup(title, slug, visible)).catch(() => RATINGS_API ? "Cannot reach the shared ratings server." : "Could not reach Letterboxd. Check site access and your connection.");
-    pending.set(key, task);
-    tail = task.then(() => { pending.delete(key); });
+  let job = pending.get(key);
+  if (!job) {
+    let finish!: Job["finish"];
+    const result = new Promise<Result>(resolve => { finish = resolve; });
+    job = { key, title, slug, visible, result, finish };
+    pending.set(key, job);
+    waiting.push(job);
   }
-  return task;
+  if (focused) {
+    const index = waiting.indexOf(job);
+    if (index > 0) {
+      waiting.splice(index, 1);
+      waiting.unshift(job);
+    }
+  }
+  if (!running) void drain();
+  return job.result;
+}
+
+async function drain() {
+  running = true;
+  while (waiting.length) {
+    const job = waiting.shift()!;
+    try {
+      job.finish(await lookup(job.title, job.slug, job.visible));
+    } catch {
+      job.finish(RATINGS_API ? "Cannot reach the shared ratings server." : "Could not reach Letterboxd. Check site access and your connection.");
+    }
+    pending.delete(job.key);
+  }
+  running = false;
 }
 
 if (RATINGS_API) {

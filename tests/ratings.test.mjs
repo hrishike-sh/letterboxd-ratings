@@ -177,3 +177,22 @@ test("existing Netflix tabs reconnect without reload or double injection", async
   await Promise.all([events.installed(),events.startup()]);
   assert.deepEqual(calls,[1,"netflix.js"]);
 });
+
+test("opening a queued movie promotes the existing lookup ahead of shelf cards", async () => {
+  const calls = [];
+  let handler;
+  const chrome = {
+    runtime: { id: "test", onMessage: { addListener(fn) { handler = fn; } } },
+    storage: { local: { get: async () => ({}), set: async () => {} } },
+  };
+  const fetch = async url => {
+    calls.push(new URL(url).pathname);
+    return new Response(html);
+  };
+  runInNewContext(readFileSync("dist-standalone/background.js", "utf8"), { chrome, fetch, AbortSignal });
+  const request = (title, focused = false) => new Promise(resolve =>
+    handler({type: "rating", title, focused}, {id: "test"}, resolve));
+  const scores = await Promise.all([request("First"), request("Next"), request("Okja"), request("Okja", true)]);
+  assert.deepEqual(calls, ["/film/first/", "/film/okja/", "/film/next/"]);
+  assert.deepEqual(scores, [null, null, 3.72, 3.72]);
+});
