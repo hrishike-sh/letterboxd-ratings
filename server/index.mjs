@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { MongoClient } from "mongodb";
+import { admissionLimit, validLookup } from "./limits.mjs";
 import { createCache } from "./cache.mjs";
 
 const uri = process.env.MONGODB_URI;
@@ -13,7 +14,8 @@ try {
   const db = client.db(process.env.MONGODB_DB || "letterboxd_ratings");
   await db.command({ ping: 1 });
   const lookup = createCache(db);
-  const server = createServer(async (req, res) => {
+  const admit = admissionLimit();
+  const server = createServer({ requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192 }, async (req, res) => {
     function send(code, body) {
       res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" });
       res.end(JSON.stringify(body));
@@ -23,13 +25,14 @@ try {
     if (req.headers.origin && !/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin)) return send(403, {});
     if (req.headers["content-type"] !== "application/json") return send(415, {});
     try {
+      if (!admit(res)) return send(429, {});
       let data = "";
       for await (const part of req) {
         data += part;
         if (data.length > 1024) return send(413, {});
       }
       const { title, slug } = JSON.parse(data);
-      if (![title, slug].every(value => typeof value === "string" && /^[a-z0-9-]{1,160}$/.test(value))) return send(400, {});
+      if (!validLookup(title, slug)) return send(400, {});
       const score = await lookup(title, slug);
       if (score === undefined) return send(503, {});
       send(200, { score });

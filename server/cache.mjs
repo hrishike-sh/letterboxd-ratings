@@ -27,6 +27,11 @@ export function createCache(db, fetchPage = fetch, interval = 1500) {
     }
 
     const now = Date.now();
+    // Delay insertion until a slot is available. During provider backoff a
+    // stream of unseen titles must never produce empty database records.
+    await films.updateOne({ _id: key }, {
+      $setOnInsert: { title, slug, refreshAt: 0 },
+    }, { upsert: true });
     const claim = await films.updateOne({
       _id: key, refreshAt: { $lte: now },
       $or: [{ leaseUntil: { $exists: false } }, { leaseUntil: { $lte: now } }],
@@ -35,7 +40,7 @@ export function createCache(db, fetchPage = fetch, interval = 1500) {
 
     try {
       const response = await fetchPage("https://letterboxd.com/film/" + slug + "/", {
-        credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
+        redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(8000),
       });
       if (response.status === 403 || response.status === 429) {
         const value = response.headers.get("retry-after") ?? "";
@@ -64,17 +69,11 @@ export function createCache(db, fetchPage = fetch, interval = 1500) {
     if (film?.refreshAt > Date.now()) return film.score ?? (film.checkedAt ? null : undefined);
     let task = pending.get(key);
     if (!task && pending.size < 60) {
-      if (!film) await films.updateOne({ _id: key }, {
-        $setOnInsert: { title, slug, refreshAt: 0 },
-      }, { upsert: true });
-      task = pending.get(key);
-      if (!task) {
-        task = queue.then(() => refresh(key, title, slug))
-          .catch(() => console.warn("Rating refresh failed"))
-          .finally(() => pending.delete(key));
-        pending.set(key, task);
-        queue = task;
-      }
+      task = queue.then(() => refresh(key, title, slug))
+        .catch(() => console.warn("Rating refresh failed"))
+        .finally(() => pending.delete(key));
+      pending.set(key, task);
+      queue = task;
     }
     if (film?.score != null) return film.score;
     if (!task) return;
