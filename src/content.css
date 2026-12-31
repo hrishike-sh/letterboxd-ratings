@@ -2,21 +2,31 @@
 
 .lb-ratings-badge {
   position: absolute;
-  z-index: 2;
-  bottom: 6px;
-  left: 6px;
+  z-index: 3;
+  top: 5px;
+  right: 5px;
   display: inline-flex;
-  gap: 5px;
   align-items: center;
-  background: #101820ed;
-  border: 1px solid #ffffff33;
+  gap: 4px;
+  padding: 3px 5px;
   border-radius: 5px;
-  padding: 3px 6px;
-  color: white;
-  font: 700 13px/1.2 system-ui, sans-serif;
+  background: rgb(10 14 18 / 84%);
+  color: #fff;
+  font: 600 11px/12px system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  direction: ltr;
+  white-space: nowrap;
   pointer-events: none;
 }
 
-.lb-ratings-badge::before { content: "\2605"; color: #56e398; }
-.lb-ratings-badge::after { content: "LB"; font-size: 9px; color: #cbd5df; }
+.lb-ratings-badge::before {
+  content: "";
+  width: 19px;
+  height: 7px;
+  background:
+    radial-gradient(circle at 3.5px center, #ff8000 3px, transparent 3.6px),
+    radial-gradient(circle at center, #00e054 3px, transparent 3.6px),
+    radial-gradient(circle at 15.5px center, #40bcf4 3px, transparent 3.6px);
+  background-blend-mode: screen;
+}
