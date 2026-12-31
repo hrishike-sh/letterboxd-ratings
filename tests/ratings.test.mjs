@@ -131,3 +131,32 @@ test("a missing rating is filled automatically from an open matching film page",
   assert.equal(await send("rating"), 3.72);
   assert.deepEqual(calls, ["http://127.0.0.1:43127/rating", "http://127.0.0.1:43127/contribute"]);
 });
+test("Netflix cache miss with a lease fetches once, saves, then serves locally", async () => {
+  const cache = {};
+  let handler;
+  const chrome = {
+    runtime: { id: "test", onMessage: { addListener(fn) { handler = fn; } }, onInstalled: { addListener() {} } },
+    alarms: { get: async () => true, onAlarm: { addListener() {} } },
+    storage: { local: { get: async () => ({...cache}), set: async v => Object.assign(cache,v),
+      remove: async k => { delete cache[k]; } } },
+  };
+  const calls = [];
+  const fetch = async (url, options) => {
+    calls.push(url);
+    if (url.endsWith("/rating")) {
+      assert.equal(JSON.parse(options.body).claim, true);
+      return Response.json({score:null, needsUpdate:true, lease:"test"});
+    }
+    if (url.endsWith("/contribute")) {
+      assert.equal(JSON.parse(options.body).score, 3.72);
+      return Response.json({score:3.72});
+    }
+    assert.equal(options.credentials,"omit");
+    return new Response(html);
+  };
+  runInNewContext(readFileSync("dist/background.js","utf8"), {chrome, fetch, AbortSignal});
+  const lookup = () => new Promise(resolve => handler({type:"rating",title:"Okja"},{id:"test"},resolve));
+  assert.deepEqual(await Promise.all([lookup(),lookup()]), [3.72,3.72]);
+  assert.equal(await lookup(),3.72);
+  assert.deepEqual(calls,["http://127.0.0.1:43127/rating","https://letterboxd.com/film/okja/","http://127.0.0.1:43127/contribute"]);
+});

@@ -2,11 +2,48 @@ import { normalize, parseRating } from "./ratings";
 
 declare const RATINGS_API: string;
 
-const pending = new Map<string, Promise<number | string | null>>();
+const pending = new Map<string, Promise<number | string | null | { retryIn: number; score: number | null }>>();
 let tail = Promise.resolve();
 let pausedUntil = 0;
+let nextClaim = 0;
 
-async function lookup(title: string, slug: string) {
+async function refreshFilm(title: string, slug: string, lease: string, prior: number | null) {
+  let reason = "error";
+  let retryAfter = 0;
+  try {
+    const response = await fetch("https://letterboxd.com/film/" + slug + "/", {
+      credentials: "omit", referrerPolicy: "no-referrer", redirect: "manual", signal: AbortSignal.timeout(10000),
+    });
+    if (response.status === 403 || response.status === 429) {
+      reason = "blocked";
+      const value = response.headers.get("retry-after") ?? "";
+      retryAfter = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+    } else if (response.ok || response.status === 404 || response.type === "opaqueredirect") {
+      const score = response.ok ? parseRating(await response.text(), title) : null;
+      if (score !== null) {
+        await chrome.storage.local.set({ ["observed:" + slug]: { title, score, expires: Date.now() + 86400000 } });
+        return contribute(title, slug, score);
+      }
+      reason = "missing";
+    }
+  } catch {
+    // Release the reservation with a cooldown after a network error.
+  }
+  const deferred = await fetch(RATINGS_API + "/contribute", {
+    method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, slug, lease, reason, retryAfter }), signal: AbortSignal.timeout(10000),
+  });
+  if (!deferred.ok) throw new Error();
+  const { retryAt } = await deferred.json();
+  await chrome.storage.local.set({
+    [RATINGS_API + ":" + slug]: { title, score: prior, expires: Math.min(retryAt, Date.now() + 3600000) },
+    lastRatingSync: Date.now(),
+  });
+  await chrome.storage.local.remove("queue:" + slug);
+  return prior;
+}
+
+async function lookup(title: string, slug: string, visible: boolean) {
   const key = (RATINGS_API || "film") + ":" + slug;
   const cached = (await chrome.storage.local.get(key))[key] as
     { expires: number; score: number | null; title: string } | undefined;
@@ -25,10 +62,11 @@ async function lookup(title: string, slug: string) {
     if (!queued) await chrome.storage.local.set({ [queueKey]: { title, slug } });
     if (pausedUntil > Date.now()) return fallback("Lookups paused briefly. Retry queued.");
     try {
+      const claim = visible && Date.now() >= nextClaim;
       const response = await fetch(RATINGS_API + "/rating", {
         method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, slug }), signal: AbortSignal.timeout(25000),
+        body: JSON.stringify(claim ? { title, slug, claim: true } : { title, slug }), signal: AbortSignal.timeout(25000),
       });
       if (response.status === 400) {
         await chrome.storage.local.remove(queueKey);
@@ -44,7 +82,7 @@ async function lookup(title: string, slug: string) {
         return fallback("Server rate limit reached. Retrying in a minute.");
       }
       if (!response.ok) throw new Error();
-      const { score, needsUpdate } = await response.json();
+      const { score, needsUpdate, lease, retryAt } = await response.json();
       if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) throw new Error();
       if (score === null || needsUpdate) {
         const stored = await chrome.storage.local.get(["observed:" + slug, "film:" + slug]);
@@ -54,8 +92,20 @@ async function lookup(title: string, slug: string) {
           return await contribute(title, slug, local.score);
         }
       }
+      if (visible && typeof lease === "string" && needsUpdate) {
+        nextClaim = Date.now() + 3100;
+        return await refreshFilm(title, slug, lease, score);
+      }
+      if (visible && !claim && needsUpdate && nextClaim > Date.now()) {
+        await chrome.storage.local.remove(queueKey);
+        return { retryIn: nextClaim - Date.now() + 200, score };
+      }
+      if (visible && retryAt > Date.now() && retryAt - Date.now() <= 32000) {
+        await chrome.storage.local.remove(queueKey);
+        return { retryIn: retryAt - Date.now() + 200, score };
+      }
       await chrome.storage.local.set({
-        [key]: { title, score, needsUpdate, expires: Date.now() + 3600000 },
+        [key]: { title, score, needsUpdate, expires: !visible && needsUpdate ? 0 : Date.now() + 3600000 },
         lastRatingSync: Date.now(),
       });
       await chrome.storage.local.remove(queueKey);
@@ -124,15 +174,15 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply(null);
     return;
   }
-  enqueue(title, slug).then(reply);
+  enqueue(title, slug, true).then(reply);
   return true;
 });
 
-function enqueue(title: string, slug: string) {
-  const key = slug + ":" + title;
+function enqueue(title: string, slug: string, visible = false) {
+  const key = slug + ":" + title + ":" + visible;
   let task = pending.get(key);
   if (!task) {
-    task = tail.then(() => lookup(title, slug)).catch(() => RATINGS_API ? "Cannot reach the shared ratings server." : "Could not reach Letterboxd. Check site access and your connection.");
+    task = tail.then(() => lookup(title, slug, visible)).catch(() => RATINGS_API ? "Cannot reach the shared ratings server." : "Could not reach Letterboxd. Check site access and your connection.");
     pending.set(key, task);
     tail = task.then(() => { pending.delete(key); });
   }
@@ -163,6 +213,9 @@ if (RATINGS_API) {
   });
   chrome.runtime.onInstalled.addListener(async () => {
     const records = await chrome.storage.local.get(null);
+    const outdated = Object.entries(records).filter(([key, value]) =>
+      key.startsWith(RATINGS_API + ":") && (value as { needsUpdate?: boolean }).needsUpdate);
+    if (outdated.length) await chrome.storage.local.remove(outdated.map(([key]) => key));
     const queue: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(records)) {
       if (!key.startsWith("film:") || !value || typeof value !== "object") continue;

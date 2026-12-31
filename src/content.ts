@@ -82,6 +82,15 @@ export function observeCards(
       request.loading = false;
       if (typeof score === "string") request.error = score;
       if (current.get(card) !== request || !card.isConnected || JSON.stringify(identify(card)) !== key) return;
+      if (score?.retryIn) {
+        const delay = score.retryIn + Math.random() * 1500;
+        setTimeout(() => {
+          if (current.get(card) !== request || !card.isConnected || request.loading) return;
+          current.delete(card);
+          if (visible.has(card) && chrome.runtime.id) refresh(card);
+        }, delay);
+        score = score.score;
+      }
       if (typeof score === "number") {
         request.score = score;
         update(card, score);
