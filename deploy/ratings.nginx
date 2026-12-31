@@ -1,0 +1,54 @@
+# The HTTP server is also used during initial certificate issuance.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ratings.hrish.site;
+    access_log off;
+    location ^~ /.well-known/acme-challenge/ { root /var/www/ratings-acme; }
+    location / { return 308 https://ratings.hrish.site$request_uri; }
+}
+
+limit_req_zone $binary_remote_addr zone=ratings_read:2m rate=3r/s;
+limit_req_zone $binary_remote_addr zone=ratings_write:2m rate=12r/m;
+limit_conn_zone $binary_remote_addr zone=ratings_conn:2m;
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name ratings.hrish.site;
+    ssl_certificate /etc/letsencrypt/live/ratings.hrish.site/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/ratings.hrish.site/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    access_log off;
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Strict-Transport-Security "max-age=2592000" always;
+    client_max_body_size 1k;
+    client_body_timeout 10s;
+    limit_req_status 429;
+    limit_conn_status 429;
+    limit_conn ratings_conn 8;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 12s;
+    proxy_pass_request_headers off;
+    proxy_set_header Host localhost;
+    proxy_set_header Origin $http_origin;
+    proxy_set_header Content-Type $http_content_type;
+
+    location = /health {
+        if ($request_method != GET) { return 405; }
+        limit_req zone=ratings_read burst=10 nodelay;
+        proxy_pass http://127.0.0.1:43127;
+    }
+    location = /rating {
+        if ($request_method != POST) { return 405; }
+        limit_req zone=ratings_read burst=40 nodelay;
+        proxy_pass http://127.0.0.1:43127;
+    }
+    location = /contribute {
+        if ($request_method != POST) { return 405; }
+        limit_req zone=ratings_write burst=4 nodelay;
+        proxy_pass http://127.0.0.1:43127;
+    }
+    location / { return 404; }
+}

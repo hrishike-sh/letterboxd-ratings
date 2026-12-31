@@ -12,7 +12,13 @@ The default build connects to the local service. For a private SSH deployment us
 
 The shared build reads public aggregate scores on Letterboxd film pages you open. Observations stay local for up to 24 hours. A missing or stale Netflix match automatically submits the normalized title, slug and score. For visible Netflix titles missing a fresh score, MongoDB grants a single 30-second reservation. The viewing browser checks the public film page without cookies or a referrer, revealing the title slug and browser IP to Letterboxd. Background queue retries and the VPS never fetch film pages. Requests share a minimum 3.1-second interval. Unmatched results wait a day and throttling pauses all clients for at least an hour. On upgrade it queues previously cached film identifiers for server verification, excluding missed matches. Offline lookups are retried in batches of up to ten per minute while the browser is running.
 
-The server stores ratings and coordinates refresh reservations in MongoDB. Fresh ratings are protected against replacement for seven days. Missing scores and stale updates rely on client submissions. Clients can supply inaccurate data, so keep write access private. The HTTP service is unauthenticated. Keep it on loopback behind a restricted proxy with client limits and TLS. Origin validation is not authentication.
+The server stores ratings and coordinates refresh reservations in MongoDB. Every contribution and failure report must consume a matching, unexpired 30-second reservation. Fresh ratings are protected against replacement for seven days. A reservation limits who can complete a particular refresh but cannot prove a score is accurate. The API has no user accounts. Extension origins can be imitated. Monitor for inaccurate scores and abuse.
+
+## Public deployment
+
+Keep the application on 127.0.0.1:43127. The [Nginx site](../deploy/ratings.nginx) proxies only health, lookup and contribution routes over HTTPS. It disables access logging for this host, drops unnecessary client headers, caps request bodies and limits connections and requests per IP. Error logs may contain network metadata. Keep the database URI exclusively on the server.
+
+For a new deployment enable only the port 80 block first, with the ACME webroot directory present. Issue a certificate with Certbot using the webroot /var/www/ratings-acme for ratings.hrish.site. Then install the full site, run `nginx -t` and reload Nginx. Keep certbot.timer enabled and configure a deploy hook to check and reload Nginx after this certificate renews. Verify with `certbot renew --cert-name ratings.hrish.site --dry-run` and run `npm run check:release` from outside the VPS. Test accepted writes against temporary MongoDB with `npm run test:mongo`.
 
 Run `npm run test:mongo` to exercise the shared cache with a temporary MongoDB instance. The first run downloads a MongoDB binary.
 
