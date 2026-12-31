@@ -29,7 +29,7 @@ test("initial, added and recycled cards keep at most one matching badge", async 
     constructor(callback) { this.callback = callback; }
     observe(target) { this.callback([{ target, isIntersecting: true }]); }
   };
-  window.chrome = { runtime: { onMessage: { addListener() {} }, sendMessage: async ({title}) =>
+  window.chrome = { storage: { onChanged: { addListener() {} } }, runtime: { onMessage: { addListener() {} }, sendMessage: async ({title}) =>
     ({ "Marriage Story": 4.02, "Glass Onion": 3.38, Okja: 3.72, Arrival: 4.13 })[title] ?? null
   }};
   window.eval(read(script.js[0]));
@@ -86,7 +86,7 @@ test("hero, metadata and episode headings follow the parent title and ignore epi
     constructor(callback) { this.callback = callback; }
     observe(target) { this.callback([{ target, isIntersecting: true }]); }
   };
-  window.chrome = { runtime: { onMessage: { addListener() {} }, sendMessage: async ({ title }) => {
+  window.chrome = { storage: { onChanged: { addListener() {} } }, runtime: { onMessage: { addListener() {} }, sendMessage: async ({ title }) => {
     requests.push(title);
     return ({ "The Queen's Gambit": 4.25, Okja: 3.72, Arrival: 4.13 })[title] ?? null;
   } } };

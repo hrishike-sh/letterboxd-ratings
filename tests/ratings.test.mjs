@@ -59,9 +59,10 @@ test("shared worker backfills film IDs, keeps offline entries and retries withou
   const lookup = () => new Promise(resolve =>
     handler({ type: "rating", title: "Okja" }, { id: "test" }, resolve));
   await install();
+  now += 20000;
   assert.equal(await lookup(), 3.1);
   assert.ok(cache["queue:okja"]);
-  now += 60000;
+  now += 11000;
   online = true;
   alarm({ name: "ratings-sync" });
   await new Promise(resolve => setImmediate(resolve));
@@ -72,4 +73,25 @@ test("shared worker backfills film IDs, keeps offline entries and retries withou
     assert.equal(call.url, "http://127.0.0.1:43127/rating");
     assert.deepEqual(call.body, { title: "okja", slug: "okja" });
   }
+});
+
+test("one unavailable film stays queued without blocking other titles", async () => {
+  const cache = {};
+  let handler;
+  const chrome = {
+    runtime: { id: "test", onMessage: { addListener(fn) { handler = fn; } }, onInstalled: { addListener() {} } },
+    alarms: { get: async () => true, onAlarm: { addListener() {} } },
+    storage: { local: { get: async () => ({...cache}), set: async value => Object.assign(cache, value),
+      remove: async key => { delete cache[key]; } } },
+  };
+  let calls = 0;
+  const fetch = async () => ++calls === 1 ? new Response("", { status: 503 }) : Response.json({score: 3.72});
+  runInNewContext(readFileSync("dist/background.js", "utf8"), { chrome, fetch, AbortSignal });
+  const lookup = title => new Promise(resolve =>
+    handler({ type: "rating", title }, { id: "test" }, resolve));
+  assert.match(await lookup("Unavailable"), /503/);
+  assert.match(await lookup("Unavailable"), /scheduled/);
+  assert.equal(await lookup("Okja"), 3.72);
+  assert.equal(calls, 2);
+  assert.ok(cache["queue:unavailable"].retryAt > Date.now());
 });

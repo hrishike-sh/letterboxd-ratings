@@ -1,3 +1,7 @@
+import { normalize } from "./ratings";
+
+declare const RATINGS_API: string;
+
 type Placement = "cover" | "inline" | "hero" | "series";
 
 function render(card: Element, score: number | undefined, placement: Placement) {
@@ -87,6 +91,22 @@ export function observeCards(
       request.error = "Extension disconnected. Refresh Netflix.";
     });
   }
+
+  if (RATINGS_API) chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !Object.keys(changes).some(key => key.startsWith(RATINGS_API + ":"))) return;
+    for (const card of document.querySelectorAll(selector)) {
+      const state = current.get(card);
+      if (!state || state.loading) continue;
+      const film = identify(card);
+      if (!film || JSON.stringify(film) !== state.key) continue;
+      const slug = film.slug ?? normalize(film.title);
+      const record = changes[RATINGS_API + ":" + slug]?.newValue as { title: string; score: number | null } | undefined;
+      if (!record || record.title !== normalize(film.title)) continue;
+      state.error = undefined;
+      state.score = record.score ?? undefined;
+      update(card, state.score);
+    }
+  });
 
   function queueCard(element: Element) {
     let card = element.closest(selector);
