@@ -20,7 +20,7 @@ test("initial, added and recycled cards keep at most one matching badge", async 
   );
   t.after(() => window.close());
   const { document } = window;
-  const scores = () => Array.from(document.querySelectorAll(".rb-badge"), el => el.textContent);
+  const scores = () => Array.from(document.querySelectorAll(".lb-ratings-badge"), el => el.textContent);
   const settle = async () => {
     await Promise.resolve();
     await new Promise(resolve => window.requestAnimationFrame(resolve));

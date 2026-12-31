@@ -1,6 +1,6 @@
-.rb-anchor { position: relative; }
+.lb-ratings-anchor { position: relative; }
 
-.rb-badge {
+.lb-ratings-badge {
   position: absolute;
   z-index: 2;
   bottom: 6px;
@@ -18,5 +18,5 @@
   pointer-events: none;
 }
 
-.rb-badge::before { content: "\2605"; color: #56e398; }
-.rb-badge::after { content: "DEMO"; font-size: 9px; color: #cbd5df; }
+.lb-ratings-badge::before { content: "\2605"; color: #56e398; }
+.lb-ratings-badge::after { content: "DEMO"; font-size: 9px; color: #cbd5df; }

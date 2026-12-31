@@ -1,23 +1,15 @@
-import { samples } from "./samples";
-
-const selector = ".title-card, [data-uia='title-card'], a.slider-refocus";
-
-function update(card: Element) {
-  const link = card.matches("a") ? card : card.querySelector("a[href]");
-  const href = link?.getAttribute("href") ?? "";
-  const id = /^(?:https:\/\/www\.netflix\.com)?\/(?:[a-z]{2}(?:-[A-Za-z]{2})?\/)?(?:watch|title)\/(\d+)(?:[/?#]|$)/.exec(href)?.[1];
-  const score = id && samples.get(id);
-  let badge = card.querySelector(":scope > .rb-badge");
-  if (!score) {
+function update(card: Element, score: number | undefined) {
+  let badge = card.querySelector(":scope > .lb-ratings-badge");
+  if (score === undefined) {
     badge?.remove();
-    card.classList.remove("rb-anchor");
+    card.classList.remove("lb-ratings-anchor");
     return;
   }
 
   if (!badge) {
-    if (getComputedStyle(card).position === "static") card.classList.add("rb-anchor");
+    if (getComputedStyle(card).position === "static") card.classList.add("lb-ratings-anchor");
     badge = document.createElement("span");
-    badge.className = "rb-badge";
+    badge.className = "lb-ratings-badge";
     badge.setAttribute("aria-hidden", "true");
     card.append(badge);
   }
@@ -25,20 +17,52 @@ function update(card: Element) {
   if (badge.textContent !== label) badge.textContent = label;
 }
 
-function refresh() {
-  for (const card of document.querySelectorAll(selector)) {
-    if (!card.parentElement?.closest(selector)) update(card);
+export function observeCards(selector: string, ratingFor: (card: Element) => number | undefined) {
+  const pending = new Set<Element>();
+  let scheduled = false;
+
+  function queueCard(element: Element) {
+    let card = element.closest(selector);
+    if (!card) return;
+    // A link may match inside a wrapper that owns the badge.
+    let wrapper = card.parentElement?.closest(selector);
+    while (wrapper) {
+      card = wrapper;
+      wrapper = card.parentElement?.closest(selector);
+    }
+    pending.add(card);
   }
-}
 
-let scheduled = false;
-new MutationObserver(() => {
-  if (scheduled) return;
-  scheduled = true;
-  requestAnimationFrame(() => {
+  function collect(root: Element) {
+    queueCard(root);
+    for (const card of root.querySelectorAll(selector)) queueCard(card);
+  }
+
+  function flush() {
     scheduled = false;
-    refresh();
-  });
-}).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+    for (const card of pending) {
+      if (card.isConnected) {
+        update(card, ratingFor(card));
+      }
+    }
+    pending.clear();
+  }
 
-refresh();
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.target instanceof Element) {
+        queueCard(record.target);
+      }
+      for (const node of record.addedNodes) {
+        if (node instanceof Element) collect(node);
+      }
+    }
+    if (pending.size && !scheduled) {
+      scheduled = true;
+      requestAnimationFrame(flush);
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href"] });
+
+  collect(document.body);
+  flush();
+}
