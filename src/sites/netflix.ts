@@ -16,9 +16,10 @@ const covers = [
 const billboard = ".billboard-row, .billboard, [data-uia='billboard'], [data-uia='hero']";
 const modal = ".previewModal--container, .previewModal--wrapper, [data-uia='preview-modal'], [role='dialog']";
 const episodeHeading = "[data-uia='episodes'] h2, .episodeSelector-header, .episodeSelector .episodeSelector-title";
+const sidebar = ".previewModal--detailsMetadata-right, .previewModal--detailsMetadata > div:has(> .previewModal--tags), .previewModal--detailsMetadata > div:has(> [data-uia='previewModal--tags'])";
 const metadata = "[data-uia='metadata'] h2, .previewModal--detailsMetadata .videoMetadata--container, .previewModal--info .videoMetadata--container";
 const hero = "[data-uia='hero'], .billboard-row .info .billboard-links, .billboard .info .billboard-links, [data-uia='billboard'] .billboard-links";
-const surfaces = [episodeHeading, metadata, hero].join(", ");
+const surfaces = [sidebar, episodeHeading, metadata, hero].join(", ");
 
 function text(element: Element | null) {
   if (!element) return;
@@ -42,7 +43,7 @@ function identifySurface(anchor: Element) {
   const banner = anchor.closest(billboard);
   const dialog = anchor.closest(modal);
   const root = dialog ?? banner;
-  const logo = root?.querySelector("img.title-logo[alt], .titleWrapper img[alt], .previewModal--player-titleTreatment-logo[alt], img[alt].logo");
+  const logo = root?.querySelector("img.title-logo[alt], .titleWrapper img[alt], .previewModal--player-titleTreatment-logo[alt], .previewModal--player-titleTreatment img[alt], .previewModal--player-titleTreatmentWrapper img[alt], img[alt].logo");
   const title = logo?.getAttribute("alt")?.trim() ||
     text(root?.querySelector(".title-text, .previewModal--player-titleTreatment, [data-uia='title-logo']") ?? null) ||
     dialog?.getAttribute("aria-label")?.trim();
@@ -54,6 +55,7 @@ function identifySurface(anchor: Element) {
 }
 
 observeCards([covers, surfaces].join(", "), card => {
+  if (card.matches(".videoMetadata--container") && card.closest(modal)?.querySelector(sidebar)) return;
   if (card.matches(surfaces)) return identifySurface(card);
   if (card.closest(".episodeSelector, .episode-item, [data-uia='episode-card'], [data-uia='episodes']")) return;
   if (card.matches("a[href*='/watch/']") && !card.querySelector("img, .boxart-container") &&
@@ -66,6 +68,6 @@ observeCards([covers, surfaces].join(", "), card => {
     (!card.matches("a") && card.getAttribute("aria-label")?.trim()) ||
     card.querySelector(".boxart-container[aria-label]")?.getAttribute("aria-label")?.trim();
   return identify(titleId(href), title);
-}, card => card.matches(episodeHeading) ? "series" :
+}, card => card.matches(sidebar) ? "details" : card.matches(episodeHeading) ? "series" :
   card.matches("[data-uia='hero']") ? "hero" : card.matches(surfaces) ? "inline" : "cover",
   { roots: [modal, billboard, "[data-uia='lodp']"].join(", "), surfaces });

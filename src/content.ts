@@ -2,9 +2,9 @@ import { normalize } from "./ratings";
 
 declare const RATINGS_API: string;
 
-type Placement = "cover" | "inline" | "hero" | "series";
+type Placement = "details" | "cover" | "inline" | "hero" | "series";
 
-function render(card: Element, score: number | undefined, placement: Placement) {
+function render(card: Element, score: number | undefined, placement: Placement, slug?: string) {
   let badge = card.querySelector(":scope > .lb-ratings-badge");
   if (score === undefined) {
     badge?.remove();
@@ -14,15 +14,22 @@ function render(card: Element, score: number | undefined, placement: Placement) 
 
   if (!badge) {
     if ((placement === "cover" || placement === "hero") && getComputedStyle(card).position === "static") card.classList.add("lb-ratings-anchor");
-    badge = document.createElement("span");
+    badge = document.createElement(placement === "details" ? "a" : "span");
     badge.className = "lb-ratings-badge";
-    badge.setAttribute("role", "img");
+    if (placement !== "details") badge.setAttribute("role", "img");
     card.append(badge);
+  }
+  if (placement === "details" && slug && badge instanceof HTMLAnchorElement) {
+    badge.href = "https://letterboxd.com/film/" + encodeURIComponent(slug) + "/";
+    badge.target = "_blank";
+    badge.rel = "noopener noreferrer";
+    badge.title = "Open on Letterboxd (unofficial extension)";
+    badge.onclick = event => event.stopPropagation();
   }
   const label = score.toFixed(2);
   if (badge.textContent !== label || badge.getAttribute("data-placement") !== placement) {
     badge.setAttribute("data-placement", placement);
-    badge.setAttribute("aria-label", "Letterboxd " + (placement === "series" ? "series " : "") + "rating " + label + " out of 5");
+    badge.setAttribute("aria-label", (placement === "details" ? "Open on Letterboxd, " : "Letterboxd ") + (placement === "series" ? "series " : "") + "rating " + label + " out of 5");
     badge.textContent = label;
   }
 }
@@ -34,7 +41,9 @@ export function observeCards(
   context: { roots: string; surfaces: string },
 ) {
   function update(card: Element, score: number | undefined) {
-    render(card, score, placement(card));
+    const mode = placement(card);
+    const film = mode === "details" ? identify(card) : undefined;
+    render(card, score, mode, film?.slug ?? (film && normalize(film.title)));
   }
   const contextState = globalThis as typeof globalThis & { ratingsActive?: boolean };
   if (contextState.ratingsActive) return;

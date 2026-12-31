@@ -1,18 +1,37 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Letterboxd Ratings</title>
+<title>Letterboxd Ratings · Unofficial</title>
 <style>
-  body { width: 256px; margin: 0; padding: 18px; font: 14px/1.5 system-ui; color: #e9f1f6; background: #141b23; }
-  h1 { font-size: 16px; margin: 0 0 10px; }
-  h1::before { content: "\2605"; color: #56e398; margin-right: 7px; }
-  #counts { font-weight: 600; }
-  p { margin: 7px 0 0; color: #bac9d7; }
-  #sync { font-size: 11px; }
+*{box-sizing:border-box}
+body{margin:0;width:336px;background:#131a22;color:#f6f9fc;font:13px/1.5 system-ui,sans-serif}
+header,footer{display:flex;align-items:center;justify-content:space-between}
+header{padding:18px 20px;border-bottom:1px solid #ffffff12}
+a{color:inherit;text-decoration:none}
+.brand{display:flex;align-items:center;gap:9px;font-size:16px;letter-spacing:-.5px;font-weight:750}
+#state{color:#75ebb0;font-weight:600;font-size:11px;background:#16342d;border-radius:25px;padding:3px 9px}
+#state[data-idle]{color:#c6d3e1;background:#2a3643}
+main{padding:20px}
+#context{color:#a9bacb;text-transform:uppercase;letter-spacing:1.6px;font-size:10px;font-weight:700}
+h1{font-size:21px;letter-spacing:-.6px;line-height:1.25;margin:5px 0 10px}
+[hidden]{display:none!important}
+p{color:#bdcbd8;margin:0}
+footer{padding:14px 20px;background:#0e151c;color:#a6b6c5;gap:18px;font-size:11px}
+footer a{white-space:nowrap;color:#89cfff;font-weight:600}
+a:hover{text-decoration:underline}
 </style>
-<h1>Letterboxd Ratings</h1>
-<div id="counts">Checking this tab...</div>
-<p id="status"></p>
-<script defer src="popup.js"></script>
-<p id="sync"></p>
+<header>
+<a class="brand" href="https://letterboxd.com/" target="_blank" rel="noopener noreferrer">
+<svg width="38" height="16" viewBox="0 0 38 16" aria-hidden="true" style="isolation:isolate">
+<circle cx="8" cy="8" r="7.5" fill="#ff8000"/><circle cx="19" cy="8" r="7.5" fill="#00e054" style="mix-blend-mode:screen"/><circle cx="30" cy="8" r="7.5" fill="#40bcf4" style="mix-blend-mode:screen"/>
+</svg>Letterboxd Ratings</a>
+<span id="state" data-idle>Checking</span>
+</header>
+<main>
+<div id="context">Unofficial extension</div>
+<h1><span id="label">Checking this tab…</span></h1>
+<p id="status" role="status"></p>
+</main>
+<footer><span>Independent extension. Not affiliated with Letterboxd or Netflix.</span><a href="https://github.com/hrishike-sh/letterboxd-ratings" target="_blank" rel="noopener noreferrer">GitHub ↗</a></footer>
+<script type="module" src="popup.js"></script>
 </html>

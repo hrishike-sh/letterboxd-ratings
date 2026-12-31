@@ -58,3 +58,30 @@
   font-size: 14px;
   line-height: 16px;
 }
+
+a.lb-ratings-badge[data-placement="details"] {
+  position: static;
+  display: flex;
+  width: fit-content;
+  margin: 16px 0 4px;
+  padding: 7px 11px;
+  gap: 9px;
+  border: 1px solid #ffffff26;
+  border-radius: 7px;
+  background: #26282e;
+  color: white;
+  font-size: 15px;
+  line-height: 20px;
+  text-decoration: none;
+  pointer-events: auto;
+}
+a.lb-ratings-badge[data-placement="details"]::after {
+  content: "Letterboxd \2197";
+  font-size: 13px;
+  font-weight: 500;
+  color: #dbe1eb;
+}
+a.lb-ratings-badge[data-placement="details"]:is(:hover, :focus-visible) {
+  background: #32353b;
+  border-color: #00e054;
+}

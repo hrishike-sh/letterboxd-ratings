@@ -99,6 +99,13 @@ test("hero, metadata and episode headings follow the parent title and ignore epi
     ["cover","4.13"],["inline","3.72"],["inline","4.13"],["series","4.13"]]);
   assert.equal(requests.length, 7);
   assert.equal(document.querySelector("[data-uia='episode-card'] .lb-ratings-badge"), null);
+  const details = document.querySelector(".previewModal--detailsMetadata");
+  details.insertAdjacentHTML("beforeend", '<div class="previewModal--detailsMetadata-right"><div class="previewModal--tags">This Movie Is</div></div>');
+  await settle();
+  const link = details.querySelector(".previewModal--tags + a.lb-ratings-badge");
+  assert.equal(link.href, "https://letterboxd.com/film/arrival/");
+  assert.equal(link.target, "_blank");
+  assert.equal(details.querySelectorAll(".lb-ratings-badge").length, 1);
   document.querySelector(".billboard-row img").alt = "Arrival";
   await settle();
   assert.equal(document.querySelector(".billboard-links .lb-ratings-badge").textContent, "4.13");
