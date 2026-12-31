@@ -1,6 +1,6 @@
 {
   "name": "letterboxd-ratings",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,11 +8,14 @@
     "test": "npm run build && npm run build:standalone && node --test",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "test:mongo": "node --test integration/mongo.mjs",
-    "build:standalone": "tsc --noEmit && node build.mjs --standalone"
+    "build:standalone": "tsc --noEmit && node build.mjs --standalone",
+    "package": "tsc --noEmit && node scripts/package.mjs",
+    "check:release": "node scripts/check-release.mjs"
   },
   "devDependencies": {
     "@types/chrome": "^0.3.10",
     "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "jsdom": "^31.3.0",
     "mongodb-memory-server-core": "^12.1.0",
     "typescript": "^7.1.2"

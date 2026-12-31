@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Letterboxd Ratings",
-  "version": "0.4.0",
+  "version": "0.5.0",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "description": "See Letterboxd ratings while browsing Netflix. Independent extension, not affiliated with Letterboxd or Netflix.",
   "action": { "default_title": "Letterboxd Ratings (unofficial)", "default_popup": "popup.html" },
   "permissions": ["storage", "scripting"],
