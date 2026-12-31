@@ -1,4 +1,6 @@
-function update(card: Element, score: number | undefined) {
+type Placement = "cover" | "inline" | "hero" | "series";
+
+function render(card: Element, score: number | undefined, placement: Placement) {
   let badge = card.querySelector(":scope > .lb-ratings-badge");
   if (score === undefined) {
     badge?.remove();
@@ -7,17 +9,29 @@ function update(card: Element, score: number | undefined) {
   }
 
   if (!badge) {
-    if (getComputedStyle(card).position === "static") card.classList.add("lb-ratings-anchor");
+    if ((placement === "cover" || placement === "hero") && getComputedStyle(card).position === "static") card.classList.add("lb-ratings-anchor");
     badge = document.createElement("span");
     badge.className = "lb-ratings-badge";
-    badge.setAttribute("aria-hidden", "true");
+    badge.setAttribute("role", "img");
     card.append(badge);
   }
   const label = score.toFixed(2);
-  if (badge.textContent !== label) badge.textContent = label;
+  if (badge.textContent !== label || badge.getAttribute("data-placement") !== placement) {
+    badge.setAttribute("data-placement", placement);
+    badge.setAttribute("aria-label", "Letterboxd " + (placement === "series" ? "series " : "") + "rating " + label + " out of 5");
+    badge.textContent = label;
+  }
 }
 
-export function observeCards(selector: string, identify: (card: Element) => { title: string; slug?: string } | undefined) {
+export function observeCards(
+  selector: string,
+  identify: (card: Element) => { title: string; slug?: string } | undefined,
+  placement: (card: Element) => Placement,
+  context: { roots: string; surfaces: string },
+) {
+  function update(card: Element, score: number | undefined) {
+    render(card, score, placement(card));
+  }
   const pending = new Set<Element>();
   let scheduled = false;
 
@@ -104,8 +118,11 @@ export function observeCards(selector: string, identify: (card: Element) => { ti
 
   new MutationObserver(records => {
     for (const record of records) {
-      if (record.target instanceof Element) {
-        queueCard(record.target);
+      const target = record.target instanceof Element ? record.target : record.target.parentElement;
+      if (target && !target.closest(".lb-ratings-badge")) {
+        queueCard(target);
+        const root = target.closest(context.roots);
+        if (root) for (const anchor of root.querySelectorAll(context.surfaces)) queueCard(anchor);
       }
       for (const node of record.addedNodes) {
         if (node instanceof Element) collect(node);
@@ -115,7 +132,7 @@ export function observeCards(selector: string, identify: (card: Element) => { ti
       scheduled = true;
       requestAnimationFrame(flush);
     }
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["href", "alt", "aria-label"] });
+  }).observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["href", "alt", "aria-label"] });
 
   collect(document.body);
   flush();

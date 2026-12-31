@@ -30,3 +30,31 @@
     radial-gradient(circle at 15.5px center, #40bcf4 3px, transparent 3.6px);
   background-blend-mode: screen;
 }
+
+.lb-ratings-badge[data-placement="inline"],
+.lb-ratings-badge[data-placement="series"] {
+  position: static;
+  margin-inline-start: 10px;
+  vertical-align: middle;
+  align-self: center;
+  padding: 4px 7px;
+  font-size: 13px;
+  line-height: 16px;
+  text-transform: none;
+}
+
+.lb-ratings-badge[data-placement="series"]::after {
+  content: "Series";
+  font: 500 11px/1 system-ui, sans-serif;
+  color: #c6ced6;
+}
+
+.lb-ratings-badge[data-placement="hero"] {
+  top: auto;
+  right: auto;
+  bottom: 8%;
+  left: 5%;
+  padding: 5px 8px;
+  font-size: 14px;
+  line-height: 16px;
+}

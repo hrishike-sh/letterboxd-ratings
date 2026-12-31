@@ -61,3 +61,45 @@ test("initial, added and recycled cards keep at most one matching badge", async 
   await settle();
   assert.deepEqual(scores(), ["4.02", "3.72", "4.13"]);
 });
+
+test("hero, metadata and episode headings follow the parent title and ignore episode links", async t => {
+  const { window } = new JSDOM(`
+    <div data-uia="lodp">
+      <div data-uia="hero">Trailer</div>
+      <section data-uia="metadata"><h2>The Queen's Gambit</h2></section>
+      <section data-uia="episodes"><h2>Episodes</h2>
+        <div data-uia="episode-card"><a href="/watch/80091936"><img alt="Openings"></a></div>
+      </section>
+      <a href="/title/99" aria-label="Go to Arrival"></a>
+    </div>
+    <div class="billboard-row"><div class="info"><img class="title-logo" alt="Okja">
+      <div class="billboard-links"><a href="/watch/123">Play</a></div>
+    </div></div>
+    <div class="previewModal--container"><img class="title-logo" alt="Arrival">
+      <div class="previewModal--detailsMetadata"><div class="videoMetadata--container"></div></div>
+      <div class="episodeSelector"><div class="episodeSelector-header">Episodes</div></div>
+    </div>`, { url: "https://www.netflix.com/in/title/80234304", runScripts: "outside-only", pretendToBeVisual: true });
+  t.after(() => window.close());
+  const { document } = window;
+  const requests = [];
+  window.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.callback([{ target, isIntersecting: true }]); }
+  };
+  window.chrome = { runtime: { onMessage: { addListener() {} }, sendMessage: async ({ title }) => {
+    requests.push(title);
+    return ({ "The Queen's Gambit": 4.25, Okja: 3.72, Arrival: 4.13 })[title] ?? null;
+  } } };
+  const settle = () => new Promise(resolve => window.setTimeout(resolve, 65));
+  window.eval(read(script.js[0]));
+  await settle();
+  const badges = () => Array.from(document.querySelectorAll(".lb-ratings-badge"),
+    node => [node.dataset.placement, node.textContent]);
+  assert.deepEqual(badges(), [["hero","4.25"],["inline","4.25"],["series","4.25"],
+    ["cover","4.13"],["inline","3.72"],["inline","4.13"],["series","4.13"]]);
+  assert.equal(requests.length, 7);
+  assert.equal(document.querySelector("[data-uia='episode-card'] .lb-ratings-badge"), null);
+  document.querySelector(".billboard-row img").alt = "Arrival";
+  await settle();
+  assert.equal(document.querySelector(".billboard-links .lb-ratings-badge").textContent, "4.13");
+});
