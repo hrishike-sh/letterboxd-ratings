@@ -25,7 +25,7 @@ async function checkTab() {
     const result = await read().catch(async () => { await attach(id); return read(); });
     el("context").textContent = "Netflix";
     display(result.error ? "Delayed" : "Active", "Ratings on Netflix", result.error ||
-      "Look for the three dots on covers. Click a score in movie details to open Letterboxd.");
+      "Click a score in movie details to open Letterboxd.");
   } catch {
     display("Paused", "Netflix is unavailable", "Check that the extension has permission to run on www.netflix.com.");
   }
