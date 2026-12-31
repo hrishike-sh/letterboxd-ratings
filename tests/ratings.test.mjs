@@ -39,7 +39,7 @@ test("worker shares requests, omits credentials and caches scores", async () => 
 
 test("shared worker backfills film IDs, keeps offline entries and retries without uploading scores", async () => {
   const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
-  assert.deepEqual(manifest.host_permissions, ["https://letterboxd.com/*", "http://127.0.0.1/*"]);
+  assert.deepEqual(manifest.host_permissions, ["https://letterboxd.com/*", "https://www.netflix.com/*", "http://127.0.0.1/*"]);
   const calls = [];
   const cache = { "film:okja": { title: "okja", score: 3.1, expires: 200000 } };
   let handler, install, alarm, online = false, now = 100000;
@@ -159,4 +159,21 @@ test("Netflix cache miss with a lease fetches once, saves, then serves locally",
   assert.deepEqual(await Promise.all([lookup(),lookup()]), [3.72,3.72]);
   assert.equal(await lookup(),3.72);
   assert.deepEqual(calls,["http://127.0.0.1:43127/rating","https://letterboxd.com/film/okja/","http://127.0.0.1:43127/contribute"]);
+});
+test("existing Netflix tabs reconnect without reload or double injection", async () => {
+  const events = {};
+  const calls = [];
+  const event = name => ({addListener(fn) {events[name] = fn;}});
+  const chrome = {
+    runtime: {onMessage:event("message"),onInstalled:event("installed"),onStartup:event("startup")},
+    tabs: {
+      query:async options => {assert.equal(options.url,"https://www.netflix.com/*"); return [{id:1},{id:2},{id:3,discarded:true}];},
+      sendMessage:async id => {if(id===1) throw Error("No receiver"); return true;},
+      onActivated:event("activated"),
+    },
+    scripting: {insertCSS:async arg=>calls.push(arg.target.tabId), executeScript:async arg=>calls.push(arg.files[0])},
+  };
+  runInNewContext(readFileSync("dist-standalone/background.js","utf8"),{chrome});
+  await Promise.all([events.installed(),events.startup()]);
+  assert.deepEqual(calls,[1,"netflix.js"]);
 });

@@ -1,3 +1,4 @@
+import { registerTabs } from "./tabs";
 import { normalize, parseRating } from "./ratings";
 
 declare const RATINGS_API: string;
@@ -234,3 +235,5 @@ if (RATINGS_API) {
     if (!alarm) void chrome.alarms.create("ratings-sync", { periodInMinutes: 1 });
   });
 }
+
+if (chrome.scripting) registerTabs();

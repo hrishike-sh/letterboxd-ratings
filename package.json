@@ -1,6 +1,6 @@
 {
   "name": "letterboxd-ratings",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,7 +8,6 @@
     "test": "npm run build && npm run build:standalone && node --test",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "test:mongo": "node --test integration/mongo.mjs",
-    "build:shared": "tsc --noEmit && node build.mjs --shared",
     "build:standalone": "tsc --noEmit && node build.mjs --standalone"
   },
   "devDependencies": {

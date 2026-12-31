@@ -36,6 +36,9 @@ export function observeCards(
   function update(card: Element, score: number | undefined) {
     render(card, score, placement(card));
   }
+  const contextState = globalThis as typeof globalThis & { ratingsActive?: boolean };
+  if (contextState.ratingsActive) return;
+  contextState.ratingsActive = true;
   const pending = new Set<Element>();
   let scheduled = false;
 
@@ -43,6 +46,7 @@ export function observeCards(
   type RequestState = { key: string; score?: number; loading: boolean; error?: string };
   const current = new WeakMap<Element, RequestState>();
   chrome.runtime.onMessage.addListener((message, _sender, reply) => {
+    if (message?.type === "ping") { reply(true); return; }
     if (message?.type !== "diagnostics") return;
     const cards = Array.from(document.querySelectorAll(selector)).filter(card =>
       visible.has(card) && !card.parentElement?.closest(selector));
@@ -97,7 +101,7 @@ export function observeCards(
       }
     }).catch(() => {
       request.loading = false;
-      request.error = "Extension disconnected. Refresh Netflix.";
+      request.error = "Waiting for the extension to reconnect.";
     });
   }
 
@@ -145,7 +149,12 @@ export function observeCards(
     pending.clear();
   }
 
-  new MutationObserver(records => {
+  const observer = new MutationObserver(records => {
+    if (!chrome.runtime.id && "getManifest" in chrome.runtime) {
+      observer.disconnect();
+      visibility.disconnect();
+      return;
+    }
     for (const record of records) {
       const target = record.target instanceof Element ? record.target : record.target.parentElement;
       if (target && !target.closest(".lb-ratings-badge")) {
@@ -161,7 +170,8 @@ export function observeCards(
       scheduled = true;
       requestAnimationFrame(flush);
     }
-  }).observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["href", "alt", "aria-label"] });
+  });
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["href", "alt", "aria-label"] });
 
   collect(document.body);
   flush();

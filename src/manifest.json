@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Letterboxd Ratings",
-  "version": "0.3.0",
-  "description": "Display public Letterboxd film ratings on streaming covers.",
-  "action": { "default_popup": "popup.html" },
-  "permissions": ["storage"],
-  "host_permissions": ["https://letterboxd.com/*"],
+  "version": "0.4.0",
+  "description": "See Letterboxd ratings while browsing Netflix. Independent extension, not affiliated with Letterboxd or Netflix.",
+  "action": { "default_title": "Letterboxd Ratings (unofficial)", "default_popup": "popup.html" },
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["https://letterboxd.com/*", "https://www.netflix.com/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [{
     "matches": ["https://www.netflix.com/*"],
