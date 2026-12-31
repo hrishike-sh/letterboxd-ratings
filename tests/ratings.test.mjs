@@ -109,9 +109,9 @@ test("a missing rating is filled automatically from an open matching film page",
   const calls = [];
   const fetch = async (url, options) => {
     calls.push(url);
-    if (url.endsWith("/rating")) return Response.json({score:null, needsUpdate:true});
+    if (url.endsWith("/rating")) return Response.json({score:null, needsUpdate:true, lease: calls.length > 1 ? "reservation" : undefined});
     if (url.endsWith("/contribute")) {
-      assert.deepEqual(JSON.parse(options.body), {title:"okja",slug:"okja",score:3.72});
+      assert.deepEqual(JSON.parse(options.body), {title:"okja",slug:"okja",score:3.72,lease:"reservation"});
       return Response.json({score:3.72});
     }
     assert.equal(options.credentials, "omit");
@@ -129,7 +129,7 @@ test("a missing rating is filled automatically from an open matching film page",
   await new Promise(resolve => handler(observed, sender, resolve));
   await new Promise(resolve => handler(observed, sender, resolve));
   assert.equal(await send("rating"), 3.72);
-  assert.deepEqual(calls, ["http://127.0.0.1:43127/rating", "http://127.0.0.1:43127/contribute"]);
+  assert.deepEqual(calls, ["http://127.0.0.1:43127/rating", "http://127.0.0.1:43127/rating", "http://127.0.0.1:43127/contribute"]);
 });
 test("Netflix cache miss with a lease fetches once, saves, then serves locally", async () => {
   const cache = {};
@@ -148,6 +148,7 @@ test("Netflix cache miss with a lease fetches once, saves, then serves locally",
       return Response.json({score:null, needsUpdate:true, lease:"test"});
     }
     if (url.endsWith("/contribute")) {
+      assert.equal(JSON.parse(options.body).lease, "test");
       assert.equal(JSON.parse(options.body).score, 3.72);
       return Response.json({score:3.72});
     }

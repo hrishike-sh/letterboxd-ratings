@@ -37,13 +37,14 @@ try {
       if (!validLookup(title, slug)) return send(400, {});
       if (!writing) return send(200, claim === true && req.headers.origin ?
         await cache.claim(title, slug) : await cache.read(title, slug));
-      if (req.headers.origin && typeof lease === "string" && ["blocked", "missing", "error"].includes(reason)) {
-        return send(200, await cache.defer(title, slug, lease, reason, retryAfter));
-      }
-      if (!req.headers.origin || !Number.isFinite(score) || score < 0.5 || score > 5 ||
-          Number(score.toFixed(2)) !== score) return send(400, {});
+      if (!req.headers.origin || typeof lease !== "string" || lease.length !== 36) return send(403, {});
       if (!writes(res)) return send(429, {});
-      send(200, await cache.contribute(title, slug, score));
+      const deferred = ["blocked", "missing", "error"].includes(reason);
+      if (!deferred && (!Number.isFinite(score) || score < 0.5 || score > 5 ||
+          Number(score.toFixed(2)) !== score)) return send(400, {});
+      const result = deferred ? await cache.defer(title, slug, lease, reason, retryAfter)
+        : await cache.contribute(title, slug, score, lease);
+      send(result ? 200 : 409, result ?? {});
     } catch (error) {
       send(error instanceof SyntaxError || error instanceof TypeError ? 400 : 503, {});
     }

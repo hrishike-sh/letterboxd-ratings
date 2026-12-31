@@ -11,21 +11,18 @@ export function createCache(db) {
     };
   }
 
-  async function contribute(title, slug, score) {
+  async function contribute(title, slug, score, lease) {
+    if (typeof lease !== "string" || !lease) return null;
     const now = new Date();
     const key = slug + ":" + title;
-    try {
-      // A concurrent or repeated submission cannot overwrite a fresh rating.
-      await films.updateOne({
-        _id: key,
-        $or: [{ score: null }, { ratedAt: { $exists: false } }, { ratedAt: { $lte: new Date(now.getTime() - week) } }],
-      }, {
-        $set: { title, slug, score, ratedAt: now, checkedAt: now, source: "extension", refreshAt: now.getTime() + week },
-        $unset: { leaseUntil: "", lease: "", retryAt: "" },
-      }, { upsert: true });
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-    }
+    const result = await films.updateOne({
+      _id: key, lease, leaseUntil: { $gt: now.getTime() },
+      $or: [{ score: null }, { ratedAt: { $exists: false } }, { ratedAt: { $lte: new Date(now.getTime() - week) } }],
+    }, {
+      $set: { title, slug, score, ratedAt: now, checkedAt: now, source: "extension", refreshAt: now.getTime() + week },
+      $unset: { leaseUntil: "", lease: "", retryAt: "" },
+    });
+    if (!result.modifiedCount) return null;
     return read(title, slug);
   }
   const limits = db.collection("refresh_limits");
@@ -61,9 +58,10 @@ export function createCache(db) {
   async function defer(title, slug, lease, reason, retryAfter) {
     const retryAt = Date.now() + (reason === "missing" ? 86400000 : reason === "blocked" ?
       Math.max(3600000, Math.min(Number(retryAfter) || 0, week)) : 900000);
-    const result = await films.updateOne({ _id: slug + ":" + title, lease },
+    const result = await films.updateOne({ _id: slug + ":" + title, lease, leaseUntil: { $gt: Date.now() } },
       { $set: { retryAt }, $unset: { lease: "", leaseUntil: "" } });
-    if (reason === "blocked" && result.modifiedCount) {
+    if (!result.modifiedCount) return null;
+    if (reason === "blocked") {
       await limits.updateOne({ _id: "letterboxd" }, { $max: { next: retryAt } }, { upsert: true });
     }
     return { retryAt };

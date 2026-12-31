@@ -26,7 +26,7 @@ async function refreshFilm(title: string, slug: string, lease: string, prior: nu
       const score = response.ok ? parseRating(await response.text(), title) : null;
       if (score !== null) {
         await chrome.storage.local.set({ ["observed:" + slug]: { title, score, expires: Date.now() + 86400000 } });
-        return contribute(title, slug, score);
+        return contribute(title, slug, score, lease);
       }
       reason = "missing";
     }
@@ -88,16 +88,14 @@ async function lookup(title: string, slug: string, visible: boolean) {
       if (!response.ok) throw new Error();
       const { score, needsUpdate, lease, retryAt } = await response.json();
       if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) throw new Error();
-      if (score === null || needsUpdate) {
+      if (visible && typeof lease === "string" && needsUpdate) {
+        nextClaim = Date.now() + 3100;
         const stored = await chrome.storage.local.get(["observed:" + slug, "film:" + slug]);
         const local = (stored["observed:" + slug] ?? stored["film:" + slug]) as
           { title: string; score: number; expires: number } | undefined;
         if (local?.title === title && local.expires > Date.now() && Number.isFinite(local.score)) {
-          return await contribute(title, slug, local.score);
+          return await contribute(title, slug, local.score, lease);
         }
-      }
-      if (visible && typeof lease === "string" && needsUpdate) {
-        nextClaim = Date.now() + 3100;
         return await refreshFilm(title, slug, lease, score);
       }
       if (visible && !claim && needsUpdate && nextClaim > Date.now()) {
@@ -133,11 +131,11 @@ async function lookup(title: string, slug: string, visible: boolean) {
   return score;
 }
 
-async function contribute(title: string, slug: string, score: number) {
+async function contribute(title: string, slug: string, score: number, lease: string) {
   const key = RATINGS_API + ":" + slug;
   const saved = await fetch(RATINGS_API + "/contribute", {
     method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title, slug, score }), signal: AbortSignal.timeout(10000),
+    body: JSON.stringify({ title, slug, score, lease }), signal: AbortSignal.timeout(10000),
   });
   if (!saved.ok) return "Could not save the score.";
   const result = await saved.json();
@@ -164,7 +162,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       await chrome.storage.local.set({ ["observed:" + slug]: { title, score, expires: Date.now() + 86400000 } });
       if (entry?.title === title && (entry.needsUpdate || entry.score === null)) {
         await chrome.storage.local.set({ ["queue:" + slug]: { title, slug } });
-        return contribute(title, slug, score);
+        return enqueue(title, slug, true);
       }
     };
     save().then(reply, () => reply(null));
