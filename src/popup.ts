@@ -18,3 +18,19 @@ async function checkTab() {
 }
 void checkTab();
 setInterval(checkTab, 1000);
+
+declare const RATINGS_API: string;
+if (RATINGS_API) {
+  const syncStatus = document.getElementById("sync")!;
+  async function showSync() {
+    const records = await chrome.storage.local.get(null);
+    const queued = Object.keys(records).filter(key => key.startsWith("queue:")).length;
+    const last = records.lastRatingSync;
+    const label = typeof last === "number"
+      ? "Last server response " + new Date(last).toLocaleString()
+      : "Waiting for the first server response";
+    syncStatus.textContent = label + " / " + queued + " queued";
+  }
+  void showSync();
+  chrome.storage.onChanged.addListener(() => void showSync());
+}
