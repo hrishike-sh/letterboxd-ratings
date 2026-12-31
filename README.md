@@ -1,5 +1,7 @@
 ﻿# Letterboxd Ratings for Netflix
 
+[![Extension tests](https://github.com/hrishike-sh/letterboxd-ratings/actions/workflows/extension.yml/badge.svg)](https://github.com/hrishike-sh/letterboxd-ratings/actions/workflows/extension.yml)
+
 See a movie’s average Letterboxd score out of five while you browse Netflix. The three dots and score sit in the corner of the poster, leaving the rest of the cover free to click.
 
 ![Netflix recommendations for Okja with Letterboxd scores in the top-right corner of the movie posters](docs/images/okja-more-like-this.jpg)
@@ -18,7 +20,7 @@ On public movie pages the score sits beside the title, as shown here for *Okja*.
 - Open the toolbar popup to check the connection or visit GitHub.
 - Missing a score? Some movies have no matching entry, and Letterboxd covers only a limited selection of TV titles. Scores beside an Episodes heading apply to the series.
 
-[Report a problem](https://github.com/hrishike-sh/letterboxd-ratings/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Report a problem](https://github.com/hrishike-sh/letterboxd-ratings/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Releases](docs/releasing.md)
 
 ## Try it locally
 
