@@ -1,14 +1,16 @@
-# Letterboxd ratings on Netflix
+# ReelBadge
 
-A planned browser extension that displays Letterboxd community ratings on Netflix covers when a title can be matched confidently.
+A Chrome Manifest V3 prototype that adds a small rating to selected Netflix covers. **All scores are fictional and marked DEMO.** The extension runs locally on www.netflix.com without network requests or account access.
 
-## First prototype
+## Try it
 
-- Use a content script to add a small, non-interactive badge to visible cards, including cards loaded while scrolling.
-- Start with local sample ratings keyed by Netflix title ID. Clear stale badges when Netflix reuses a card.
-- For live data, verify matches using title, release year and media type. Leave ambiguous titles and unsupported series unmarked.
-- Keep credentials out of the extension. Confirm permission for ratings display and caching before connecting a live provider.
+1. With Node.js 24 LTS or newer, run `npm ci` and `npm run build`.
+2. Open `chrome://extensions`, enable Developer mode, choose Load unpacked and select the generated `dist` folder.
+3. Refresh Netflix and search for Marriage Story or Glass Onion. Look for a badge in the lower left of the cover. Only IDs in [the sample list](src/samples.ts) have badges. Availability and card markup can vary.
+4. After edits, rebuild, reload the extension and refresh the Netflix tab.
 
-## Data access
+Run `npm test` to type-check, build and test the packaged script against simulated Netflix cards. Live Netflix layouts still need verification.
 
-Letterboxd offers [API access by request](https://letterboxd.com/api-beta/access/) and [limited TV coverage](https://letterboxd.zendesk.com/hc/en-us/articles/15269096507407-Do-you-support-TV-shows). A member login does not grant an application API access.
+## Live ratings
+
+[Letterboxd API access](https://letterboxd.com/api-beta/access/) requires approval. Before connecting live data, confirm attribution and caching rules and keep any client secret out of the extension. Match by title, year and media type, leaving uncertain matches and [unsupported series](https://letterboxd.zendesk.com/hc/en-us/articles/15269096507407-Do-you-support-TV-shows) unmarked.
