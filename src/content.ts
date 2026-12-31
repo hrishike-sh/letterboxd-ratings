@@ -2,7 +2,7 @@ import { normalize } from "./ratings";
 
 declare const RATINGS_API: string;
 
-type Placement = "details" | "cover" | "inline" | "hero" | "series";
+type Placement = "details" | "cover" | "inline" | "hero" | "series" | "featured" | "recommendation";
 
 function render(card: Element, score: number | undefined, placement: Placement, slug?: string) {
   let badge = card.querySelector(":scope > .lb-ratings-badge");
@@ -13,14 +13,15 @@ function render(card: Element, score: number | undefined, placement: Placement, 
   }
 
   if (!badge) {
-    if ((placement === "cover" || placement === "hero") && getComputedStyle(card).position === "static") card.classList.add("lb-ratings-anchor");
-    badge = document.createElement(placement === "details" ? "a" : "span");
+    if (["cover", "hero", "featured", "recommendation"].includes(placement) && getComputedStyle(card).position === "static") card.classList.add("lb-ratings-anchor");
+    badge = document.createElement(slug ? "a" : "span");
     badge.className = "lb-ratings-badge";
-    if (placement !== "details") badge.setAttribute("role", "img");
+    if (!slug) badge.setAttribute("role", "img");
     card.append(badge);
   }
-  if (placement === "details" && slug && badge instanceof HTMLAnchorElement) {
-    badge.href = "https://letterboxd.com/film/" + encodeURIComponent(slug) + "/";
+  if (slug && badge instanceof HTMLAnchorElement) {
+    const url = "https://letterboxd.com/film/" + encodeURIComponent(slug) + "/";
+    if (badge.href !== url) badge.href = url;
     badge.target = "_blank";
     badge.rel = "noopener noreferrer";
     badge.title = "Open on Letterboxd (unofficial extension)";
@@ -29,7 +30,7 @@ function render(card: Element, score: number | undefined, placement: Placement, 
   const label = score.toFixed(2);
   if (badge.textContent !== label || badge.getAttribute("data-placement") !== placement) {
     badge.setAttribute("data-placement", placement);
-    badge.setAttribute("aria-label", (placement === "details" ? "Open on Letterboxd, " : "Letterboxd ") + (placement === "series" ? "series " : "") + "rating " + label + " out of 5");
+    badge.setAttribute("aria-label", (slug ? "Open on Letterboxd, " : "Letterboxd ") + (placement === "series" ? "series " : "") + "rating " + label + " out of 5");
     badge.textContent = label;
   }
 }
@@ -38,12 +39,16 @@ export function observeCards(
   selector: string,
   identify: (card: Element) => { title: string; slug?: string } | undefined,
   placement: (card: Element) => Placement,
-  context: { roots: string; surfaces: string; focused: (card: Element) => boolean },
+  context: { roots: string; surfaces: string; focused: (card: Element) => boolean;
+    discover: (root: Element) => void },
 ) {
   function update(card: Element, score: number | undefined) {
     const mode = placement(card);
-    const film = mode === "details" ? identify(card) : undefined;
-    render(card, score, mode, film?.slug ?? (film && normalize(film.title)));
+    const film = mode === "details" || mode === "featured" ? identify(card) : undefined;
+    const host = mode === "recommendation" ?
+      card.querySelector(".titleCard-imageWrapper, .boxart-container, [data-uia='title-card-image']") ?? card : card;
+    if (host !== card) card.querySelector(":scope > .lb-ratings-badge")?.remove();
+    render(host, score, mode, film?.slug ?? (film && normalize(film.title)));
   }
   const contextState = globalThis as typeof globalThis & { ratingsActive?: boolean };
   if (contextState.ratingsActive) return;
@@ -145,6 +150,7 @@ export function observeCards(
   }
 
   function collect(root: Element) {
+    context.discover(root);
     queueCard(root);
     for (const card of root.querySelectorAll(selector)) queueCard(card);
   }

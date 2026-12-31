@@ -13,13 +13,43 @@ const covers = [
   "a[href*='/watch/']", "a[href*='/title/']", "a[href*='jbv=']", ".boxart-container",
   ".titleCard--container", ".more-like-this-item",
 ].join(", ");
-const billboard = ".billboard-row, .billboard, [data-uia='billboard'], [data-uia='hero']";
+const featured = "[data-lb-featured]";
+const billboard = ".billboard-row, .billboard, [data-uia='billboard'], [data-uia='hero'], " + featured;
 const modal = ".previewModal--container, .previewModal--wrapper, [data-uia='preview-modal'], [role='dialog']";
 const episodeHeading = "[data-uia='episodes'] h2, .episodeSelector-header, .episodeSelector .episodeSelector-title";
 const sidebar = ".previewModal--detailsMetadata-right, :is(.previewModal--detailsMetadata, .previewModal--info) div:has(> :is(.previewModal--tags, [data-uia='previewModal--tags']))";
 const metadata = "[data-uia='metadata'] h2, .previewModal--detailsMetadata .videoMetadata--container, .previewModal--info .videoMetadata--container";
 const hero = "[data-uia='hero'], .billboard-row .info .billboard-links, .billboard .info .billboard-links, [data-uia='billboard'] .billboard-links";
-const surfaces = [sidebar, episodeHeading, metadata, hero].join(", ");
+const surfaces = [sidebar, episodeHeading, metadata, hero, featured].join(", ");
+
+// Some signed-in layouts use generated classes. Match the smallest shared
+// container for the title artwork and the Play / More Info controls.
+function discover(root: Element) {
+  if (root.closest(".lb-ratings-badge, [data-uia='lodp'], " + modal)) return;
+  const controls = "button, [role='button'], a[href*='jbv=']";
+  const candidates = [...root.querySelectorAll(controls)];
+  if (root.matches("img, video")) {
+    const container = root.closest(billboard);
+    if (container) candidates.push(...container.querySelectorAll(controls));
+  }
+  const button = root.closest(controls);
+  if (button) candidates.push(button);
+  for (const control of candidates) {
+    if (!/more info/i.test(control.getAttribute("aria-label") || control.textContent || "") &&
+        !control.matches("[data-uia*='more-info'], [data-uia*='moreInfo']")) continue;
+    if (control.closest(modal + ", .title-card, .titleCard--container, [data-uia='lodp']")) continue;
+    for (let parent = control.parentElement; parent && !parent.matches("body, main, #appMount"); parent = parent.parentElement) {
+      if (parent.querySelector(".title-card, .lolomoRow, .titleCard--container")) break;
+      if (!parent.querySelector("img[alt]:not([alt='']), .title-text, [data-uia='title-logo']")) continue;
+      if (!parent.querySelector("a[href*='/watch/'], [data-uia*='play'], [aria-label^='Play'], video") &&
+          ![...parent.querySelectorAll(controls)].some(el => el.textContent?.trim() === "Play")) continue;
+      const frame = parent.closest(billboard) ?? parent;
+      frame.setAttribute("data-lb-featured", "");
+      frame.toggleAttribute("data-lb-award", /Oscar|Emmy|Golden Globe|Academy Award/i.test(frame.textContent ?? ""));
+      break;
+    }
+  }
+}
 
 function text(element: Element | null) {
   if (!element) return;
@@ -46,8 +76,9 @@ function identifySurface(anchor: Element) {
   const logo = root?.querySelector("img.title-logo[alt], .titleWrapper img[alt], .previewModal--player-titleTreatment-logo[alt], .previewModal--player-titleTreatment img[alt], .previewModal--player-titleTreatmentWrapper img[alt], img[alt].logo, img[alt][class*='titleTreatment'], [data-uia='title-logo'] img[alt]");
   const title = logo?.getAttribute("alt")?.trim() ||
     text(root?.querySelector(".title-text, .previewModal--player-titleTreatment, [data-uia='title-logo']") ?? null) ||
-    dialog?.getAttribute("aria-label")?.trim();
-  if (banner && !banner.matches("[data-uia='hero']")) {
+    dialog?.getAttribute("aria-label")?.trim() ||
+    banner?.querySelector("img[alt]:not([alt=''])")?.getAttribute("alt")?.trim();
+  if (banner && (!banner.matches("[data-uia='hero']") || banner.matches(featured))) {
     return identify(titleId(banner.querySelector("a[href*='/watch/']")?.getAttribute("href") ?? ""), title);
   }
   if (dialog) {
@@ -74,8 +105,9 @@ observeCards([covers, surfaces].join(", "), card => {
     card.querySelector(".boxart-container[aria-label]")?.getAttribute("aria-label")?.trim();
   return identify(titleId(href), title);
 }, card => card.matches(sidebar) ? "details" : card.matches(episodeHeading) ? "series" :
-  card.matches("[data-uia='hero']") ? "hero" : card.matches(surfaces) ? "inline" : "cover",
-  { roots: [modal, billboard, "[data-uia='lodp']"].join(", "), surfaces,
+  card.matches(featured) ? "featured" : card.matches("[data-uia='hero']") ? "hero" :
+  card.matches(surfaces) ? "inline" : card.closest(modal + ", .more-like-this-item, .moreLikeThis--container, .titleCard--container") ? "recommendation" : "cover",
+  { roots: [modal, billboard, "[data-uia='lodp']"].join(", "), surfaces, discover,
     focused: card => {
       if (card.matches(surfaces) && card.closest(modal)) return true;
       const id = new URLSearchParams(location.search).get("jbv");

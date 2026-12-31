@@ -121,3 +121,38 @@ test("film page script extracts the public aggregate without account details", a
   window.eval(read("letterboxd.js"));
   assert.deepEqual(sent, [{type:"observedRating", title:"okja", score:3.72}]);
 });
+
+test("signed-in feature, focused movie and recommendation art have independent scores", async t => {
+  const { window } = new JSDOM(`
+    <section><img alt="Fight Club"><div><a href="/watch/1">Play</a>
+      <button>More Info</button><span>Oscar nominee</span></div></section>
+    <a class="slider-refocus" href="/watch/81957166" aria-label="Sinners"></a>
+    <div role="dialog"><img class="title-logo" alt="Sinners">
+      <div class="previewModal--detailsMetadata-right"></div>
+      <div class="titleCard--container"><div class="titleCard-imageWrapper">
+        <img alt="Lights Out"><span>1h 21m</span></div><p>Synopsis</p></div>
+    </div>`, {url:"https://www.netflix.com/browse/genre/34399?jbv=81957166",
+      runScripts:"outside-only", pretendToBeVisual:true});
+  t.after(() => window.close());
+  const { document } = window;
+  const sent = [];
+  window.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.callback([{target, isIntersecting:true}]); }
+  };
+  window.chrome = {storage:{onChanged:{addListener(){}}},runtime:{onMessage:{addListener(){}},
+    sendMessage: async msg => {
+      sent.push(msg);
+      return {"Fight Club":4.2, Sinners:4, "Lights Out":3.32}[msg.title];
+    }}};
+  window.eval(read(script.js[0]));
+  await new Promise(resolve => window.setTimeout(resolve, 80));
+  assert.equal(document.querySelector("[data-lb-award] > a[data-placement=featured]").href,
+    "https://letterboxd.com/film/fight-club/");
+  assert.equal(document.querySelector("[data-placement=details]").textContent, "4.00");
+  assert.equal(document.querySelector(".titleCard-imageWrapper > [data-placement=recommendation]").textContent, "3.32");
+  assert.equal(document.querySelectorAll(".lb-ratings-badge").length, 4);
+  assert.equal(sent.filter(m => m.focused).length, 2);
+  assert.ok(sent.every(m => m.focused === (m.title === "Sinners")));
+  assert.match(read(script.css[0]), /data-placement="recommendation"\]\s*\{\s*inset: auto auto 6px 6px/);
+});

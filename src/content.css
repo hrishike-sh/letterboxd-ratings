@@ -85,3 +85,27 @@ a.lb-ratings-badge[data-placement="details"]:is(:hover, :focus-visible) {
   background: #32353b;
   border-color: #00e054;
 }
+
+.lb-ratings-badge[data-placement="recommendation"] {
+  inset: auto auto 6px 6px;
+}
+
+a.lb-ratings-badge[data-placement="featured"] {
+  inset: auto max(3%, 1.5rem) 5% auto;
+  padding: 7px 10px;
+  gap: 7px;
+  font-size: clamp(13px, 1vw, 17px);
+  line-height: 1.2;
+  color: white;
+  text-decoration: none;
+  border: 1px solid #ffffff38;
+  pointer-events: auto;
+}
+
+/* Leave room for Netflix's award or ranking on the right. */
+[data-lb-featured]:is([data-lb-award], :has([data-uia*="award"], [class*="award" i], [alt*="Oscar"], [aria-label*="Oscar"])) > .lb-ratings-badge[data-placement="featured"] {
+  right: calc(3% + clamp(150px, 9vw, 220px));
+}
+a.lb-ratings-badge[data-placement="featured"]:is(:hover, :focus-visible) {
+  border-color: #00e054;
+}
