@@ -1,3 +1,37 @@
+import { normalize } from "./ratings";
+
+type Film = { title: string; slug?: string };
+let busy = false;
+let rendered = "";
+async function showMissing(films: Film[]) {
+  const container = document.getElementById("films")!;
+  const titles = new Map(films.map(film => [film.slug ?? normalize(film.title), film.title]));
+  const records = await chrome.storage.local.get([...titles.keys()].map(slug => RATINGS_API + ":" + slug));
+  const missing = [...titles].filter(([slug]) => {
+    const entry = records[RATINGS_API + ":" + slug] as { needsUpdate?: boolean; score?: number } | undefined;
+    return entry?.needsUpdate || entry?.score === null;
+  });
+  if (busy || JSON.stringify(missing) === rendered) return;
+  rendered = JSON.stringify(missing);
+  container.replaceChildren();
+  for (const [slug, label] of missing) {
+    const button = document.createElement("button");
+    button.textContent = "Look up & save " + label;
+    button.onclick = async () => {
+      if (busy) return;
+      busy = true;
+      button.disabled = true;
+      const result = document.getElementById("result")!;
+      result.textContent = "Checking Letterboxd...";
+      try {
+        result.textContent = await chrome.runtime.sendMessage({ type: "contribute", title: normalize(label), slug });
+      } catch { result.textContent = "Lookup failed."; }
+      finally { button.disabled = false; busy = false; }
+    };
+    container.append(button);
+  }
+}
+
 async function checkTab() {
   const counts = document.getElementById("counts")!;
   const status = document.getElementById("status")!;
@@ -5,6 +39,7 @@ async function checkTab() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error();
     const result = await chrome.tabs.sendMessage(tab.id, { type: "diagnostics" });
+    if (RATINGS_API) await showMissing(result.titles ?? []);
     counts.textContent = result.badges + " ratings on " + result.cards + " visible cards";
     status.textContent = !result.cards ? "No covers detected. Open a Netflix browsing row or search results." :
       !result.identified ? "Covers detected, but no title labels found." :

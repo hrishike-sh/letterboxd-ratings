@@ -43,10 +43,10 @@ async function lookup(title: string, slug: string) {
         return fallback("Server rate limit reached. Retrying in a minute.");
       }
       if (!response.ok) throw new Error();
-      const { score } = await response.json();
+      const { score, needsUpdate } = await response.json();
       if (score !== null && (!Number.isFinite(score) || score < 0.5 || score > 5)) throw new Error();
       await chrome.storage.local.set({
-        [key]: { title, score, expires: Date.now() + 3600000 },
+        [key]: { title, score, needsUpdate, expires: Date.now() + 3600000 },
         lastRatingSync: Date.now(),
       });
       await chrome.storage.local.remove(queueKey);
@@ -70,7 +70,46 @@ async function lookup(title: string, slug: string) {
   return score;
 }
 
+async function contribute(title: string, slug: string) {
+  const key = RATINGS_API + ":" + slug;
+  const entry = (await chrome.storage.local.get(key))[key] as { title: string; needsUpdate?: boolean; score?: number } | undefined;
+  if (entry?.title !== title || !(entry.needsUpdate || entry.score === null)) return "No update needed.";
+  const until = (await chrome.storage.local.get("providerPause")).providerPause;
+  if (typeof until === "number" && until > Date.now()) return "Letterboxd lookups are paused.";
+  const response = await fetch("https://letterboxd.com/film/" + slug + "/", {
+    credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000),
+  });
+  if (response.status === 403 || response.status === 429) {
+    const retry = response.headers.get("retry-after") ?? "";
+    const next = /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry);
+    await chrome.storage.local.set({ providerPause: Math.max(Date.now() + 3600000, next || 0) });
+    return "Letterboxd declined the request. Lookups paused.";
+  }
+  if (!response.ok) return "No film page available.";
+  const score = parseRating(await response.text(), title);
+  if (score === null) return "No matching rating found.";
+  const saved = await fetch(RATINGS_API + "/contribute", {
+    method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, slug, score }), signal: AbortSignal.timeout(10000),
+  });
+  if (!saved.ok) return "Could not save the score.";
+  const result = await saved.json();
+  if (!Number.isFinite(result.score) || result.score < 0.5 || result.score > 5) return "Invalid server response.";
+  await chrome.storage.local.set({
+    [key]: { title, score: result.score, needsUpdate: false, expires: Date.now() + 3600000 },
+    lastRatingSync: Date.now(),
+  });
+  await chrome.storage.local.remove("queue:" + slug);
+  return "Saved " + result.score.toFixed(2) + " / 5";
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (RATINGS_API && message?.type === "contribute" && sender.url === chrome.runtime.getURL("popup.html")) {
+    const { title, slug } = message;
+    if (typeof title !== "string" || typeof slug !== "string" || !/^[a-z0-9-]{1,160}$/.test(slug)) return;
+    contribute(title, slug).then(reply, () => reply("Lookup failed. Try again later."));
+    return true;
+  }
   if (sender.id !== chrome.runtime.id || message?.type !== "rating" ||
       typeof message.title !== "string" || message.title.length > 160) return;
   const title = normalize(message.title);

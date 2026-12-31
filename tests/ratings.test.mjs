@@ -39,7 +39,7 @@ test("worker shares requests, omits credentials and caches scores", async () => 
 
 test("shared worker backfills film IDs, keeps offline entries and retries without uploading scores", async () => {
   const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
-  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
+  assert.deepEqual(manifest.host_permissions, ["https://letterboxd.com/*", "http://127.0.0.1/*"]);
   const calls = [];
   const cache = { "film:okja": { title: "okja", score: 3.1 } };
   let handler, install, alarm, online = false, now = 100000;
@@ -94,4 +94,36 @@ test("one unavailable film stays queued without blocking other titles", async ()
   assert.equal(await lookup("Okja"), 3.72);
   assert.equal(calls, 2);
   assert.ok(cache["queue:unavailable"].retryAt > Date.now());
+});
+
+test("only popup actions fetch a missing rating and submit the matching score", async () => {
+  const cache = {};
+  let handler;
+  const chrome = {
+    runtime: { id: "test", getURL: path => "chrome-extension://test/" + path,
+      onMessage: { addListener(fn) { handler = fn; } }, onInstalled: { addListener() {} } },
+    alarms: { get: async () => true, onAlarm: { addListener() {} } },
+    storage: { local: { get: async () => ({...cache}), set: async v => Object.assign(cache,v),
+      remove: async k => { delete cache[k]; } } },
+  };
+  const calls = [];
+  const fetch = async (url, options) => {
+    calls.push(url);
+    if (url.endsWith("/rating")) return Response.json({score:null, needsUpdate:true});
+    if (url.endsWith("/contribute")) {
+      assert.deepEqual(JSON.parse(options.body), {title:"okja",slug:"okja",score:3.72});
+      return Response.json({score:3.72});
+    }
+    assert.equal(options.credentials, "omit");
+    return new Response(html);
+  };
+  runInNewContext(readFileSync("dist/background.js","utf8"), {chrome, fetch, AbortSignal});
+  const send = type => new Promise(resolve => handler({type,title:"okja",slug:"okja"},
+    {id:"test", url:chrome.runtime.getURL("popup.html")}, resolve));
+  assert.equal(await send("rating"), null);
+  assert.equal(calls.length, 1);
+  assert.equal(handler({type:"contribute",title:"okja",slug:"okja"}, {id:"test",url:"https://www.netflix.com/"}), undefined);
+  assert.equal(await send("contribute"), "Saved 3.72 / 5");
+  assert.equal(await send("rating"), 3.72);
+  assert.deepEqual(calls, ["http://127.0.0.1:43127/rating", "https://letterboxd.com/film/okja/", "http://127.0.0.1:43127/contribute"]);
 });

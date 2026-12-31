@@ -9,7 +9,7 @@ if (api && api.protocol !== "https:" && api.origin !== "http://127.0.0.1:43127")
 }
 const manifest = JSON.parse(await readFile("src/manifest.json", "utf8"));
 if (api) {
-  manifest.host_permissions = [api.protocol + "//" + api.hostname + "/*"];
+  manifest.host_permissions.push(api.protocol + "//" + api.hostname + "/*");
   manifest.permissions.push("alarms");
 }
 await build({
