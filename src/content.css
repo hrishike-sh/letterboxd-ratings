@@ -1,0 +1,22 @@
+.rb-anchor { position: relative; }
+
+.rb-badge {
+  position: absolute;
+  z-index: 2;
+  bottom: 6px;
+  left: 6px;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  background: #101820ed;
+  border: 1px solid #ffffff33;
+  border-radius: 5px;
+  padding: 3px 6px;
+  color: white;
+  font: 700 13px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.rb-badge::before { content: "\2605"; color: #56e398; }
+.rb-badge::after { content: "DEMO"; font-size: 9px; color: #cbd5df; }

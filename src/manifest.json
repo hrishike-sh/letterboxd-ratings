@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "ReelBadge",
+  "version": "0.1.0",
+  "description": "Preview sample ratings on selected Netflix covers.",
+  "content_scripts": [{
+    "matches": ["https://www.netflix.com/*"],
+    "js": ["content.js"],
+    "css": ["content.css"],
+    "run_at": "document_idle"
+  }]
+}
