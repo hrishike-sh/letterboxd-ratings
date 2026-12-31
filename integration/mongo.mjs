@@ -21,4 +21,9 @@ test("misses are read-only, contributions fill gaps, fresh ratings are protected
   assert.deepEqual(await read(), { score: 3.72, needsUpdate: true });
   assert.deepEqual(await save(3.75), { score: 3.75, needsUpdate: false });
   assert.equal(await films.countDocuments(), 1);
+  const claims = await Promise.all(Array.from({length: 5}, () => cache.claim("arrival","arrival")));
+  assert.equal(claims.filter(r => r.lease).length, 1);
+  await cache.defer("arrival","arrival",claims.find(r => r.lease).lease,"blocked",0);
+  assert.ok((await cache.claim("another","another")).retryAt > Date.now() + 3500000);
+  assert.equal((await cache.claim("okja","okja")).score, 3.75);
 });

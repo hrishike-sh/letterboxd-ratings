@@ -33,9 +33,13 @@ try {
         data += part;
         if (data.length > 1024) return send(413, {});
       }
-      const { title, slug, score } = JSON.parse(data);
+      const { title, slug, score, claim, lease, reason, retryAfter } = JSON.parse(data);
       if (!validLookup(title, slug)) return send(400, {});
-      if (!writing) return send(200, await cache.read(title, slug));
+      if (!writing) return send(200, claim === true && req.headers.origin ?
+        await cache.claim(title, slug) : await cache.read(title, slug));
+      if (req.headers.origin && typeof lease === "string" && ["blocked", "missing", "error"].includes(reason)) {
+        return send(200, await cache.defer(title, slug, lease, reason, retryAfter));
+      }
       if (!req.headers.origin || !Number.isFinite(score) || score < 0.5 || score > 5 ||
           Number(score.toFixed(2)) !== score) return send(400, {});
       if (!writes(res)) return send(429, {});
