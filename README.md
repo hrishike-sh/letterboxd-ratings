@@ -1,34 +1,40 @@
-# Letterboxd Ratings
+﻿# Letterboxd Ratings for Netflix
 
-A Manifest V3 extension for Chromium browsers, including Helium. Netflix is the first supported streaming site.
+See a movie’s average Letterboxd score out of five while you browse Netflix. The three dots and score sit in the corner of the poster, leaving the rest of the cover free to click.
 
-## Load locally
+![Netflix recommendations for Okja with Letterboxd scores in the top-right corner of the movie posters](docs/images/okja-more-like-this.jpg)
 
-1. With Node.js 24 or newer, run `npm ci` and `npm run build`.
-2. Open `chrome://extensions`, enable Developer mode, choose Load unpacked and select the generated `dist` folder.
-3. Refresh Netflix. Search for Marriage Story or Glass Onion and look for three dots and a score out of five at the top right of the cover. Supported hero banners and detail panels show the same score. The Episodes heading shows a series-wide rating when available.
-4. After edits, rebuild, reload the extension and refresh Netflix.
+**Open a movie for more detail.** In the Netflix details dialog, click the rating beneath the cast, genres and tags to open the film on Letterboxd in a new tab. Your place in Netflix stays put.
 
-Run `npm test` to type-check, build and test the packaged scripts with simulated Netflix cards and mocked responses.
+On public movie pages the score sits beside the title, as shown here for *Okja*.
 
-## Shared cache
+![Okja on Netflix with a Letterboxd score of 3.72 beside the movie title](docs/images/okja-metadata.jpg)
 
-The default build uses the shared cache. For a standalone build, use `npm run build:standalone` and load `dist-standalone`. For a server-backed build, set `MONGODB_URI` only in the server environment. The default database is `letterboxd_ratings`. Run `npm start` to listen on loopback port 43127. Keep the URI out of the extension and source control.
+**Independent project. Not affiliated with or endorsed by Letterboxd or Netflix.** Names, logos and artwork belong to their respective owners.
 
-The default build connects to the local service. For a private SSH deployment use `ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:43127:127.0.0.1:43127 hrish-vps` with your own SSH host alias. Set `RATINGS_API` to the HTTPS origin at build time to target a deployed service. The shared build sends normalized title and slug to that origin and caches responses locally for one hour. The shared build reads public aggregate scores on Letterboxd film pages you open. Observations stay local for up to 24 hours. A missing or stale Netflix match automatically submits the normalized title, slug and score. For visible Netflix titles missing a fresh score, MongoDB grants a single 30-second reservation. The viewing browser checks the public film page without cookies or a referrer, revealing the title slug and browser IP to Letterboxd. Background queue retries and the VPS never fetch film pages. Requests share a minimum 3.1-second interval. Unmatched results wait a day and throttling pauses all clients for at least an hour. On upgrade it queues previously cached film identifiers for server verification, excluding missed matches. Offline lookups are retried in batches of up to ten per minute while the browser is running. The popup reports the last successful API response and pending count.
+## Using the extension
 
-The server stores ratings and coordinates refresh reservations in MongoDB. Fresh ratings are protected against replacement for seven days. Missing scores and stale updates rely on client submissions. Clients can supply inaccurate data, so keep write access private. The HTTP service is unauthenticated. Keep it on loopback behind a restricted proxy with client limits and TLS. Origin validation is not authentication.
+- Browse as usual. Ratings appear automatically on supported covers, search results and featured titles, including titles loaded as you scroll.
+- Open the toolbar popup to check the connection or visit GitHub.
+- Missing a score? Some movies have no matching entry, and Letterboxd covers only a limited selection of TV titles. Scores beside an Episodes heading apply to the series.
 
-Run `npm run test:mongo` to exercise the shared cache with a temporary MongoDB instance. The first run downloads a MongoDB binary.
+[Report a problem](https://github.com/hrishike-sh/letterboxd-ratings/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-## Data and limitations
+## Try it locally
 
-The independent build derives a film URL from each visible title and requests the public Letterboxd page without cookies or a referrer. This reveals the requested film slug and your IP address to Letterboxd. Netflix IDs stay local. The worker reads the embedded JSON-LD average and caches matches and misses in local extension storage for 24 hours. Expired entries are replaced on their next lookup.
+For a local build without a database, install Node.js 24 or later and run the following commands.
 
-The [Netflix adapter](src/sites/netflix.ts) maps a few IDs directly. Other titles rely on the cover label matching the film name. Same-name films, series and localized titles can produce incorrect or missing matches. The extension leaves cards blank when the score is unavailable. Netflix markup can change.
+```sh
+git clone https://github.com/hrishike-sh/letterboxd-ratings.git
+cd letterboxd-ratings
+npm ci
+npm run build:standalone
+```
 
-Letterboxd [documents the embedded ratings](https://support.letterboxd.com/hc/en-us/articles/17815623056911-Can-I-display-or-embed-Letterboxd-ratings-on-my-site-or-app) and [restricts automated extraction](https://letterboxd.com/legal/terms-of-use/). This experimental provider has no API approval. Obtain permission for automated use and confirm attribution and caching rules before distribution.
+Open `chrome://extensions` in Chrome or Helium, enable **Developer mode**, select **Load unpacked** and choose **dist-standalone**. The extension connects to open Netflix tabs automatically.
 
-## Adding a streaming site
+## How ratings work
 
-Create an entry point in [src/sites](src/sites). Pass a card selector and callbacks for identification, placement and related title sections to [observeCards](src/content.ts). Add the entry to the build and scope its manifest entry to that site. Badge rendering, visibility tracking and the ratings worker are shared.
+The standalone build looks up public film pages from your browser and caches results locally. The shared build checks a private ratings service first. If a score is missing or stale, your browser may fetch the public film page and share the title, slug and score with that service. Neither build requires a Letterboxd login.
+
+A lookup reveals the film slug and your IP address to Letterboxd. Titles with similar names can be mismatched. This project has no official API approval. See the [development notes](docs/development.md) for permissions, caching, hosting and distribution considerations.

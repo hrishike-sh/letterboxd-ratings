@@ -50,9 +50,9 @@
 }
 
 .lb-ratings-badge[data-placement="hero"] {
-  top: auto;
+  top: 6%;
   right: auto;
-  bottom: 8%;
+  bottom: auto;
   left: 5%;
   padding: 5px 8px;
   font-size: 14px;
