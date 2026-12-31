@@ -13,7 +13,8 @@ try {
   await client.connect();
   const db = client.db(process.env.MONGODB_DB || "letterboxd_ratings");
   await db.command({ ping: 1 });
-  const lookup = createCache(db);
+  const cache = createCache(db);
+  const writes = admissionLimit(4, 20);
   const admit = admissionLimit();
   const server = createServer({ requestTimeout: 10000, headersTimeout: 5000, maxHeaderSize: 8192 }, async (req, res) => {
     function send(code, body) {
@@ -21,7 +22,8 @@ try {
       res.end(JSON.stringify(body));
     }
     if (req.method === "GET" && req.url === "/health") return send(200, { ok: true });
-    if (req.method !== "POST" || req.url !== "/rating") return send(404, {});
+    const writing = req.url === "/contribute";
+    if (req.method !== "POST" || (!writing && req.url !== "/rating")) return send(404, {});
     if (req.headers.origin && !/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin)) return send(403, {});
     if (req.headers["content-type"] !== "application/json") return send(415, {});
     try {
@@ -31,11 +33,13 @@ try {
         data += part;
         if (data.length > 1024) return send(413, {});
       }
-      const { title, slug } = JSON.parse(data);
+      const { title, slug, score } = JSON.parse(data);
       if (!validLookup(title, slug)) return send(400, {});
-      const score = await lookup(title, slug);
-      if (score === undefined) return send(503, {});
-      send(200, { score });
+      if (!writing) return send(200, await cache.read(title, slug));
+      if (!req.headers.origin || !Number.isFinite(score) || score < 0.5 || score > 5 ||
+          Number(score.toFixed(2)) !== score) return send(400, {});
+      if (!writes(res)) return send(429, {});
+      send(200, await cache.contribute(title, slug, score));
     } catch (error) {
       send(error instanceof SyntaxError || error instanceof TypeError ? 400 : 503, {});
     }
